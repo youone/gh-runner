@@ -1,0 +1,25 @@
+services:
+  gh-runner:
+    image: tamfrost/gh-runner:latest
+    build:
+      dockerfile: Dockerfile
+    container_name: gh-runner-service
+    ports:
+      - "3000:3000"  
+    environment:
+      - RUNNER_TAG=${RUNNER_TAG:-ghr}
+      - GITHUB_INSTANCE=${GITHUB_INSTANCE:-github.com}
+      - GITHUB_TF_OAUTH2_CLIENT_ID=${GITHUB_TF_OAUTH2_CLIENT_ID}
+      - GITHUB_TF_OAUTH2_CLIENT_SECRET=${GITHUB_TF_OAUTH2_CLIENT_SECRET}
+      - BASE_URL=${BASE_URL}
+      - SESSION_SECRET=${SESSION_SECRET}
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./certs:/certs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

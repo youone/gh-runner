@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Runner Manager</title>
+    <link rel="stylesheet" href="lib/all.min.css">
+    <link rel="stylesheet" href="lib/xterm.css">
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f6f8fa;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: #24292f;
+            border-bottom: 1px solid #d1d9e0;
+            padding-bottom: 10px;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 6px;
+            border: 1px solid #d1d9e0;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #24292f;
+        }
+        
+        input, select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d9e0;
+            border-radius: 6px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        
+        button {
+            background-color: #2da44e;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background-color: #2c974b;
+        }
+        
+        button.start {
+            background-color: #0969da;
+            margin-right: 8px;
+        }
+        
+        button.start:hover {
+            background-color: #0860ca;
+        }
+        
+        button.start:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+        
+        button.delete {
+            background-color: #da3633;
+        }
+        
+        button.delete:hover {
+            background-color: #cb3737;
+        }
+        
+        .runner-list {
+            display: grid;
+            gap: 10px;
+        }
+        
+        .runner-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            border: 1px solid #d1d9e0;
+            border-radius: 6px;
+            background: white;
+            gap: 15px;
+        }
+        
+        .runner-info {
+            flex: 1;
+        }
+        
+        .runner-presence {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        
+        .runner-presence label {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+            color: #656d76;
+            cursor: help;
+        }
+        
+        .runner-presence input[type="checkbox"] {
+            margin: 0;
+            cursor: help;
+            pointer-events: none;
+        }
+        
+        .runner-presence input[type="checkbox"].status-online {
+            accent-color: #2da44e;
+        }
+        
+        .runner-presence input[type="checkbox"].status-offline {
+            accent-color: #da3633;
+        }
+        
+        .runner-presence label.status-online {
+            color: #2da44e;
+            font-weight: 600;
+        }
+        
+        .runner-presence label.status-offline {
+            color: #da3633;
+            font-weight: 600;
+        }
+        
+        .runner-name {
+            font-weight: 600;
+            color: #24292f;
+        }
+
+        .runner-link {
+            color: #0969da;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .runner-link:hover {
+            text-decoration: underline;
+        }
+        
+        .runner-status {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-left: 10px;
+        }
+        
+        .status-running {
+            background-color: #dcffe4;
+            color: #137333;
+        }
+        
+        .status-stopped {
+            background-color: #ffebe9;
+            color: #cf222e;
+        }
+        
+        .runner-details {
+            font-size: 12px;
+            color: #656d76;
+            margin-top: 5px;
+        }
+        
+        .error {
+            color: #cf222e;
+            background-color: #ffebe9;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+        
+        .success {
+            color: #137333;
+            background-color: #dcffe4;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+        
+        /* Loading overlay styles */
+        #loadingOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.7);
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        
+        body.loading #loadingOverlay {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .loading-content {
+            text-align: center;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2da44e;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .loading-content p {
+            color: #24292f;
+            font-size: 16px;
+            margin: 0;
+        }
+        
+        .container.inactive {
+            pointer-events: none;
+            opacity: 0.6;
+            filter: blur(1px);
+        }
+        
+        /* Prevent clicks during loading */
+        body.loading {
+            overflow: hidden;
+        }
+
+        .auth-banner {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .auth-banner.show {
+            display: block;
+        }
+
+        .auth-banner h3 {
+            margin: 0 0 10px 0;
+            color: #856404;
+        }
+
+        .auth-banner p {
+            margin: 0 0 15px 0;
+            color: #856404;
+        }
+
+        .login-button {
+            background-color: #0969da;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .login-button:hover {
+            background-color: #0860ca;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: white;
+            padding: 10px 15px;
+            border-radius: 6px;
+            border: 1px solid #d1d9e0;
+        }
+
+        .user-info.hidden {
+            display: none;
+        }
+
+        .user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: none;  /* Hidden until loaded */
+            background-color: #f0f0f0;
+            object-fit: cover;
+        }
+
+        .user-details {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .user-name {
+            font-weight: 600;
+            color: #24292f;
+            font-size: 14px;
+        }
+
+        .user-login {
+            font-size: 12px;
+            color: #656d76;
+        }
+
+        .logout-button {
+            background-color: #656d76;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .logout-button:hover {
+            background-color: #424a53;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #d1d9e0;
+            margin-bottom: 15px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: #656d76;
+            font-size: 14px;
+            font-weight: 500;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .tab:hover {
+            color: #24292f;
+            background-color: #f6f8fa;
+        }
+
+        .tab.active {
+            color: #24292f;
+            border-bottom-color: #0969da;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 style="margin: 0; border: none; padding: 0;"><i class="fab fa-github"></i> GitHub Runner Manager</h1>
+            <div id="userInfo" class="user-info hidden">
+                <img id="userAvatar" class="user-avatar" src="" alt="User">
+                <div class="user-details">
+                    <span id="userName" class="user-name"></span>
+                    <span id="userLogin" class="user-login"></span>
+                </div>
+                <button id="logoutButton" class="logout-button">Logout</button>
+            </div>
+        </div>
+        
+        <div id="authBanner" class="auth-banner">
+            <h3>🔐 Authentication Required</h3>
+            <p>Please login with GitHub to manage runners.</p>
+            <button class="login-button" onclick="(function(){ const url = (window.APP_BASE_URL ? window.APP_BASE_URL.replace(/\/$/, '') : '') + '/auth/github'; console.log('LLLLLLLLLLLLLLLLLLLLLLLL Login button clicked'); console.log('LLLLLLLLLLLLLLLLLLLLLLLL window.APP_BASE_URL:', window.APP_BASE_URL); console.log('LLLLLLLLLLLLLLLLLLLLLLLL Navigating to:', url); window.location.href = url; })()">Login with GitHub</button>
+        </div>
+        
+        <div id="message"></div>
+        
+            <div class="card" id="addRunnerCard">
+                <h2>Add New Runner</h2>
+                <form id="addRunnerForm">
+                    <div class="form-group">
+                        <label for="runnerName">Runner Name:</label>
+                        <input type="text" id="runnerName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="instanceSelect">Repository:</label>
+                        <select id="instanceSelect">
+                            <option value="" disabled selected>Loading repositories...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="runnerLabels">Labels (comma-separated):</label>
+                        <input type="text" id="runnerLabels" value="self-hosted,linux,docker">
+                    </div>
+                    <button type="submit">Add Runner</button>
+                </form>
+            </div>
+        
+        <div class="card" id="runnersCard">
+            <h2>Runners</h2>
+            <button id="refreshButton" style="margin-bottom: 15px;" title="Scan all repositories"><i class="fas fa-sync-alt"></i></button>
+            <div id="runnerList" class="runner-list">
+                <p>Loading runners...</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Runner Container <span id="wsStatus" style="font-size: 14px; color: #999;">●</span></h2>
+            
+            <div class="tabs">
+                <button class="tab active" data-tab="log">Server Log</button>
+                <button class="tab" data-tab="terminal">Terminal</button>
+            </div>
+
+            <div id="logTab" class="tab-content active">
+                <button id="clearLogsButton" style="margin-bottom: 15px;">Clear Logs</button>
+                <div id="logsList" style="height: 550px; overflow-y: auto; font-family: monospace; font-size: 12px; background: #f6f8fa; padding: 10px; border-radius: 4px;">
+                </div>
+            </div>
+
+            <div id="terminalTab" class="tab-content">
+                <div id="terminal" style="height: 550px; background: #000; border-radius: 4px; border-left: 5px solid black;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="lib/xterm.js"></script>
+    <script src="lib/xterm-addon-fit.js"></script>
+    <script src="index.js"></script>
+    <script src="githubRunnerHTMLElement.js"></script>
+    <script src="terminal.js"></script>
+</body>
+</html>

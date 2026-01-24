@@ -1,0 +1,130 @@
+# Multi-stage build for minimal image size
+FROM ubuntu:22.04 AS deps
+
+# Set proxy environment variables if provided
+ENV HTTP_PROXY=${HTTP_PROXY}
+ENV HTTPS_PROXY=${HTTPS_PROXY}
+ENV NO_PROXY=${NO_PROXY}
+COPY certs/ /usr/local/share/ca-certificates/
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+
+# Install Node.js and build dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    python3 \
+    make \
+    g++ \
+    ca-certificates \
+    && update-ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package.json package.json
+RUN npm install --only=production && npm cache clean --force
+
+# Runtime stage - Ubuntu minimal with required dependencies for GitHub Actions runner
+FROM ubuntu:22.04
+
+# Set proxy environment variables if provided
+ENV HTTP_PROXY=${HTTP_PROXY}
+ENV HTTPS_PROXY=${HTTPS_PROXY}
+ENV NO_PROXY=${NO_PROXY}
+COPY certs/*.crt /usr/local/share/ca-certificates/
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+
+# Install minimal requirements for GitHub Actions runner and Docker
+RUN apt-get update && apt-get install -y \
+    curl \
+    wget \
+    git \
+    tar \
+    jq \
+    gh \
+    gzip \
+    zip \
+    unzip \
+    sudo \
+    htop \
+    net-tools \
+    libicu70 \
+    liblttng-ust1 \
+    libssl3 \
+    apt-transport-https \
+    software-properties-common \
+    ca-certificates \
+    && update-ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
+    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list \
+    && apt-get update \
+    && apt-get install -y docker-ce-cli docker-compose-plugin \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -f docker \
+    && useradd -m -s /bin/bash runner || true \
+    && echo "runner ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers \
+    && usermod -aG docker runner \
+    && wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 \
+    && chmod +x /usr/local/bin/yq
+
+# Copy entrypoint script first (before switching context)
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+# Copy application
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY github-runner.js .
+COPY githubRunner.js .
+COPY package.json package.json
+COPY public ./public
+COPY fetch-all-runners-worker.js .
+
+# Extract lib.zip if it exists
+RUN if [ -f public/lib.zip ]; then \
+        cp public/lib.zip /tmp/lib.zip && cd /app/public && python3 -m zipfile -e /tmp/lib.zip . && rm /tmp/lib.zip; \
+    fi
+
+# Fix Font Awesome webfonts path
+RUN if [ -f /app/public/lib/all.min.css ]; then \
+        sed -i 's|../webfonts/|./webfonts/|g' /app/public/lib/all.min.css; \
+    fi
+
+# Create runner user and set permissions
+RUN chown -R runner:runner /app \
+    && mkdir -p /actions-runner \
+    && chown -R runner:runner /actions-runner \
+    && mkdir -p /home/runner/runners \
+    && chown -R runner:runner /home/runner/runners
+
+# Configure history search in .inputrc for root and runner users
+RUN echo '# Enable history search with up/down arrow keys' > /root/.inputrc \
+    && echo '"\e[A": history-search-backward' >> /root/.inputrc \
+    && echo '"\e[B": history-search-forward' >> /root/.inputrc \
+    && echo '' >> /root/.inputrc \
+    && echo '# Alternative: Use Ctrl+p and Ctrl+n for history search' >> /root/.inputrc \
+    && echo '"\C-p": history-search-backward' >> /root/.inputrc \
+    && echo '"\C-n": history-search-forward' >> /root/.inputrc \
+    && cp /root/.inputrc /home/runner/.inputrc \
+    && chown runner:runner /home/runner/.inputrc
+
+# Keep running as root so entrypoint can modify groups
+# Entrypoint will switch to runner user with proper Docker permissions
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD pgrep -f "run.sh" || exit 1
+
+# Environment variables (with defaults)
+ENV GITHUB_INSTANCE=github.com
+ENV RUNNER_LABELS=self-hosted,linux,docker
+ENV API_PORT=3000
+
+EXPOSE 3000 3001
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["node", "github-runner.js"]
