@@ -30,6 +30,30 @@ fi
 
 echo "Dependencies installed successfully!"
 
+# Copy SSH config from root to runner user
+if [ -d "/root/.ssh" ] && [ -d "/home/runner" ]; then
+    echo "Copying SSH config from /root/.ssh to /home/runner/.ssh..."
+    cp -r /root/.ssh /home/runner/
+    chown -R runner:runner /home/runner/.ssh
+    chmod 700 /home/runner/.ssh
+    chmod 600 /home/runner/.ssh/* 2>/dev/null || true
+    chmod 644 /home/runner/.ssh/*.pub 2>/dev/null || true
+    chmod 700 /home/runner/.ssh/gitpod 2>/dev/null || true
+    chmod 600 /home/runner/.ssh/gitpod/* 2>/dev/null || true
+    echo "SSH config copied with correct permissions!"
+fi
+
+# Fix SSH permissions (for mounted .ssh from Windows host)
+if [ -d "$HOME/.ssh" ]; then
+    echo "Fixing SSH permissions..."
+    chmod 700 "$HOME/.ssh"
+    chmod 600 "$HOME/.ssh"/* 2>/dev/null || true
+    chmod 644 "$HOME/.ssh"/*.pub 2>/dev/null || true
+    chmod 700 "$HOME/.ssh"/gitpod 2>/dev/null || true
+    chmod 600 "$HOME/.ssh"/gitpod/* 2>/dev/null || true
+    echo "SSH permissions fixed!"
+fi
+
 # Rebuild native Node.js modules
 if [ -d "node_modules" ]; then
     echo "Rebuilding native Node.js modules..."
