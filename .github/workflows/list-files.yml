@@ -1,0 +1,28 @@
+name: List Files
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  list:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: List files
+        run: ls -al
+      
+      - name: Simple Docker Test
+        uses: docker://alpine:latest
+        with:
+          args: echo "Hello from Docker container!"
+      
+      - name: Test docker
+        run: 
+            |
+            docker run hello-world
+            docker images

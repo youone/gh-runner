@@ -932,6 +932,19 @@ class GitHubRunnerManager {
   setupAPI() {
     this.app = express();
     
+    // Parse BASE_URL to extract the path component for mounting
+    let basePath = '';
+    if (BASE_URL) {
+      try {
+        const url = new URL(BASE_URL);
+        basePath = url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname;
+        if (basePath === '/') basePath = '';
+        console.log(`🔧 Mounting app at base path: "${basePath}"`);
+      } catch (error) {
+        console.warn(`⚠️ Could not parse BASE_URL: ${BASE_URL}, using root path`);
+      }
+    }
+    
     // Configure helmet to allow redirects
     this.app.use(helmet({
       contentSecurityPolicy: false
@@ -956,29 +969,31 @@ class GitHubRunnerManager {
     }));
     
     this.app.use(express.json());
-    this.app.use(express.static('public'));
 
     // Initialize WebSocket clients set
     this.wsClients = new Set();
 
+    // Create a router for all API routes
+    const router = express.Router();
+
     // Health check endpoint
-    this.app.get('/health', this.health.bind(this));
+    router.get('/health', this.health.bind(this));
 
     // Get config endpoint
-    this.app.get('/config', this.getConfig.bind(this));
+    router.get('/config', this.getConfig.bind(this));
 
     // User info endpoint
-    this.app.get('/user', this.getUser.bind(this));
+    router.get('/user', this.getUser.bind(this));
 
     // Repository list endpoint
-    this.app.get('/repos', this.getRepos.bind(this));
+    router.get('/repos', this.getRepos.bind(this));
 
     // OAuth authentication endpoints
-    this.app.get('/auth/github', this.authGitHub.bind(this));
-    this.app.get('/auth/github/callback', this.authGitHubCallback.bind(this));
-    this.app.post('/auth/logout', this.logout.bind(this));
+    router.get('/auth/github', this.authGitHub.bind(this));
+    router.get('/auth/github/callback', this.authGitHubCallback.bind(this));
+    router.post('/auth/logout', this.logout.bind(this));
 
-    this.app.get('/api/connectivity', async (req, res) => {
+    router.get('/api/connectivity', async (req, res) => {
       const startTime = Date.now();
       const results = {};
 
@@ -1128,7 +1143,7 @@ class GitHubRunnerManager {
     });
 
     // Get all runners (container managed) with optional GitHub IDs
-    this.app.get('/runners', async (req, res) => {
+    router.get('/runners', async (req, res) => {
       try {
         // Map of `${fullRepo}:${runnerName}` -> github runner id
         const githubRunnerIds = new Map();
@@ -1181,7 +1196,7 @@ class GitHubRunnerManager {
     });
 
     // Get runners from GitHub API
-    this.app.get('/runners/github', async (req, res) => {
+    router.get('/runners/github', async (req, res) => {
       try {
         console.log('🔍 Fetching runners from GitHub API...');
         const response = await this.octokit.actions.listSelfHostedRunnersForRepo({
@@ -1233,7 +1248,7 @@ class GitHubRunnerManager {
     });
 
     // Get all runners (combined)
-    this.app.get('/runners/all', async (req, res) => {
+    router.get('/runners/all', async (req, res) => {
       try {
         // Get local runners
         const localRunners = Array.from(this.runners.entries()).map(([name, runner]) => ({
@@ -1277,7 +1292,7 @@ class GitHubRunnerManager {
       }
     });
 
-    this.app.post('/runners', async (req, res) => {
+    router.post('/runners', async (req, res) => {
       try {
         console.log('📨 POST /runners called with body:', req.body);
         const { name, labels = RUNNER_LABELS, instanceName } = req.body;
@@ -1333,7 +1348,7 @@ class GitHubRunnerManager {
     });
 
     // Fetch all runners across all repositories endpoint
-    this.app.post('/api/fetch-all-runners', (req, res) => {
+    router.post('/api/fetch-all-runners', (req, res) => {
       if (!this.isAuthenticated(req)) {
         return res.status(401).json({ error: 'Authentication required' });
       }
@@ -1352,7 +1367,7 @@ class GitHubRunnerManager {
     });
 
     // Get scan data endpoint - triggers scan and waits for completion
-    this.app.get('/api/scan', async (req, res) => {
+    router.get('/api/scan', async (req, res) => {
       if (!this.isAuthenticated(req)) {
         return res.status(401).json({ error: 'Authentication required' });
       }
@@ -1374,7 +1389,7 @@ class GitHubRunnerManager {
     });
 
     // Status endpoint
-    this.app.get('/status', (req, res) => {
+    router.get('/status', (req, res) => {
       const runnerInfo = Array.from(this.runners.entries()).map(([name, runner]) => ({
         name,
         status: runner.process ? 'running' : 'stopped',
@@ -1393,7 +1408,7 @@ class GitHubRunnerManager {
       });
     });
 
-    this.app.post('/runners/:name/start', async (req, res) => {
+    router.post('/runners/:name/start', async (req, res) => {
       try {
         const { name } = req.params;
 
@@ -1424,7 +1439,7 @@ class GitHubRunnerManager {
       }
     });
 
-    this.app.delete('/runners/:name', async (req, res) => {
+    router.delete('/runners/:name', async (req, res) => {
       try {
         const { name } = req.params;
 
@@ -1450,6 +1465,12 @@ class GitHubRunnerManager {
         res.status(500).json({ error: errorMessage });
       }
     });
+
+    // Serve static files at the base path
+    this.app.use(basePath, express.static('public'));
+    
+    // Mount all API routes at the base path
+    this.app.use(basePath, router);
 
     // Start the API server
     this.server = this.app.listen(API_PORT, '0.0.0.0', () => {
