@@ -15,10 +15,16 @@
   "mounts": [
     "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
     "source=${localWorkspaceFolder}/.env,target=/workspace/.env,type=bind,consistency=cached",
-    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
-    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=/root/.ssh,type=bind,consistency=cached"
+    // Comment out docker.sock mount when using Docker-in-Docker
+    // "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=/root/.ssh,type=bind,consistency=cached",
+    // Persistent Docker data for Docker-in-Docker
+    "source=gh-runner-docker-data,target=/var/lib/docker,type=volume"
   ],
+  "containerEnv": {
+    "USE_DOCKER_IN_DOCKER": "true"
+  },
   "postCreateCommand": "npm install && dev-setup",
-  "postStartCommand": "sudo groupadd -f docker && sudo usermod -aG docker $(whoami) && sudo chgrp docker /var/run/docker.sock && sudo chmod g+rw /var/run/docker.sock",
-  "runArgs": ["--env-file", "${localWorkspaceFolder}/.env"]
+  "postStartCommand": "",
+  "runArgs": ["--privileged", "--env-file", "${localWorkspaceFolder}/.env"]
 }

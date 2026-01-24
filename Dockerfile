@@ -49,6 +49,8 @@ RUN apt-get update && apt-get install -y \
     sudo \
     htop \
     net-tools \
+    iptables \
+    iproute2 \
     libicu70 \
     liblttng-ust1 \
     libssl3 \
@@ -61,7 +63,7 @@ RUN apt-get update && apt-get install -y \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
     && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list \
     && apt-get update \
-    && apt-get install -y docker-ce-cli docker-compose-plugin \
+    && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -f docker \
@@ -109,7 +111,9 @@ RUN chown -R runner:runner /app \
     && mkdir -p /actions-runner \
     && chown -R runner:runner /actions-runner \
     && mkdir -p /home/runner/runners \
-    && chown -R runner:runner /home/runner/runners
+    && chown -R runner:runner /home/runner/runners \
+    && mkdir -p /var/lib/docker \
+    && chmod 755 /var/lib/docker
 
 # Configure git safe.directory for runner user
 USER runner

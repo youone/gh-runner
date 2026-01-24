@@ -615,15 +615,16 @@ class GitHubRunnerManager {
 
     this.wss.on('connection', (ws, req) => {
       const urlPath = req.url;
+      console.log('🔌 WebSocket connection to:', urlPath);
 
-      // Check if this is a terminal connection
-      if (urlPath === '/terminal') {
+      // Check if this is a terminal connection (handle BASE_URL path)
+      if (urlPath === '/terminal' || urlPath.endsWith('/terminal')) {
         this.handleTerminalConnection(ws);
         return;
       }
 
       // Regular log streaming connection
-      console.log('🔌 WebSocket client connected');
+      console.log('🔌 WebSocket client connected for logs');
       this.wsClients.add(ws);
 
       ws.on('close', () => {

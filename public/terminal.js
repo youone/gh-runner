@@ -134,23 +134,14 @@ class TerminalDialog {
     }
 
     connectWebSocket() {
-        const sanitizedName = this.currentInstanceName.replace(/\//g, '-');
-        // Use current host and protocol for proxy support
+        // Build WebSocket URL using current location and correct endpoint
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        
-        // Build WebSocket URL using the same BASE_URL as the rest of the app
-        let wsUrl;
-        if (window.APP_BASE_URL) {
-            // Convert http(s):// to ws(s):// and use BASE_URL path
-            const baseWsUrl = window.APP_BASE_URL.replace(/^https?/, protocol.slice(0, -1));
-            // Remove trailing slash if present
-            const basePath = baseWsUrl.endsWith('/') ? baseWsUrl.slice(0, -1) : baseWsUrl;
-            wsUrl = `${basePath}/github/runner/${sanitizedName}/terminal`;
-        } else {
-            // Fallback: use current location
-            const host = window.location.host;
-            wsUrl = `${protocol}//${host}/github/runner/${sanitizedName}/terminal`;
-        }
+        const host = window.location.host;
+        // Get the base path from current location (remove trailing slash if present)
+        const pathname = window.location.pathname;
+        const basePath = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+        // Construct the WebSocket URL for /terminal endpoint
+        const wsUrl = `${protocol}//${host}${basePath}/terminal`;
 
         this.terminal.writeln(`Connecting to ${wsUrl}...`);
 

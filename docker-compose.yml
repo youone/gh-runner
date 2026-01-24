@@ -13,13 +13,23 @@ services:
       - GITHUB_TF_OAUTH2_CLIENT_SECRET=${GITHUB_TF_OAUTH2_CLIENT_SECRET}
       - BASE_URL=${BASE_URL}
       - SESSION_SECRET=${SESSION_SECRET}
+      # Set USE_DOCKER_IN_DOCKER=true to run Docker daemon inside container
+      # Otherwise, mount the host Docker socket (default)
+      - USE_DOCKER_IN_DOCKER=${USE_DOCKER_IN_DOCKER:-false}
     privileged: true
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Comment out this line if using USE_DOCKER_IN_DOCKER=true
+      # - /var/run/docker.sock:/var/run/docker.sock
       - ./certs:/certs
+      # Uncomment below for persistent Docker data with DinD
+      # - docker-data:/var/lib/docker
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/status"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
+
+# Uncomment below for persistent Docker data with DinD
+volumes:
+  docker-data:

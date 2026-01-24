@@ -12,14 +12,17 @@ class RunnerManager {
     }
 
     initWebSocket() {
-        // Use relative path - browser will automatically use ws:// or wss:// based on page protocol
-        const wsPath = window.location.pathname.endsWith('/') 
+        // Build WebSocket URL using current location
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.host;
+        const pathname = window.location.pathname.endsWith('/') 
             ? window.location.pathname 
             : window.location.pathname + '/';
+        const wsUrl = `${protocol}//${host}${pathname}`;
         
-        console.log('🔌 Connecting to WebSocket:', wsPath);
+        console.log('🔌 Connecting to WebSocket:', wsUrl);
         
-        this.ws = new WebSocket(wsPath);
+        this.ws = new WebSocket(wsUrl);
 
         const statusIndicator = document.getElementById('wsStatus');
         const logsList = document.getElementById('logsList');
@@ -708,13 +711,17 @@ class RunnerManager {
     }
 
     connectTerminal() {
-        // Use relative path - browser will automatically use ws:// or wss:// based on page protocol
-        const basePath = window.location.pathname.replace(/\/$/, '');
-        const wsPath = `${basePath}/terminal`;
+        // Build WebSocket URL using current location
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.host;
+        const pathname = window.location.pathname.endsWith('/') 
+            ? window.location.pathname.slice(0, -1) 
+            : window.location.pathname;
+        const wsUrl = `${protocol}//${host}${pathname}/terminal`;
         
-        console.log('🔌 Connecting to Terminal WebSocket:', wsPath);
+        console.log('🔌 Connecting to Terminal WebSocket:', wsUrl);
         
-        this.terminalWs = new WebSocket(wsPath);
+        this.terminalWs = new WebSocket(wsUrl);
 
         this.terminalWs.onopen = () => {
             console.log('Terminal WebSocket connected');

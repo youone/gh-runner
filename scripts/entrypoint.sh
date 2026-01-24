@@ -108,12 +108,19 @@ else
     echo "No certificates found in /certs, skipping certificate installation"
 fi
 
-# Get the group ID of the Docker socket (if it exists)
-if [ -S /var/run/docker.sock ]; then
+# Determine Docker mode: DinD (Docker-in-Docker) or socket mount
+DOCKER_MODE="none"
+DOCKER_SOCKET_GID=""
+
+if [ -n "$USE_DOCKER_IN_DOCKER" ] && [ "$USE_DOCKER_IN_DOCKER" = "true" ]; then
+    DOCKER_MODE="dind"
+    echo "🐳 Docker-in-Docker mode enabled"
+elif [ -S /var/run/docker.sock ]; then
+    DOCKER_MODE="socket"
     DOCKER_SOCKET_GID=$(stat -c '%g' /var/run/docker.sock)
+    echo "🐳 Docker socket mode enabled (GID: $DOCKER_SOCKET_GID)"
 else
-    echo "Docker socket not found, skipping Docker group setup"
-    DOCKER_SOCKET_GID=""
+    echo "⚠️  No Docker access configured"
 fi
 
 # Get current user info
@@ -121,14 +128,46 @@ CURRENT_USER=$(whoami)
 CURRENT_UID=$(id -u)
 
 echo "Current user: $CURRENT_USER (UID: $CURRENT_UID)"
-echo "Docker socket GID: $DOCKER_SOCKET_GID"
 
-# If we're running as root, switch to runner user with docker access
+# If we're running as root, set up Docker and switch to runner user
 if [ "$CURRENT_UID" = "0" ]; then
-    echo "Running as root, setting up docker access for runner user..."
+    echo "Running as root, setting up environment..."
     
-    # Create or update docker group with the socket's GID (if socket exists)
-    if [ -n "$DOCKER_SOCKET_GID" ]; then
+    if [ "$DOCKER_MODE" = "dind" ]; then
+        echo "🚀 Starting Docker daemon in background..."
+        
+        # Start Docker daemon in background
+        # Using vfs storage driver for better DinD compatibility
+        dockerd --host=unix:///var/run/docker.sock \
+                --storage-driver=vfs \
+                --log-level=error &
+        
+        DOCKERD_PID=$!
+        echo "Docker daemon started with PID: $DOCKERD_PID"
+        
+        # Wait for Docker daemon to be ready
+        echo "Waiting for Docker daemon to be ready..."
+        for i in {1..30}; do
+            if docker info >/dev/null 2>&1; then
+                echo "✅ Docker daemon is ready"
+                break
+            fi
+            if [ $i -eq 30 ]; then
+                echo "❌ Docker daemon failed to start within 30 seconds"
+                exit 1
+            fi
+            sleep 1
+        done
+        
+        # Ensure runner user can access docker
+        DOCKER_GID=$(getent group docker | cut -d: -f3)
+        usermod -aG docker runner
+        echo "Added runner user to docker group (GID: $DOCKER_GID)"
+        
+    elif [ "$DOCKER_MODE" = "socket" ]; then
+        echo "Setting up docker socket access for runner user..."
+        
+        # Create or update docker group with the socket's GID
         if ! getent group $DOCKER_SOCKET_GID > /dev/null 2>&1; then
             groupadd -g $DOCKER_SOCKET_GID docker-host
             echo "Created docker-host group with GID $DOCKER_SOCKET_GID"
@@ -143,7 +182,10 @@ if [ "$CURRENT_UID" = "0" ]; then
     echo "Switching to runner user and executing: $@"
     exec su runner -c "cd /app && exec $*"
 else
-    # We're already running as runner user, just exec
+    # We're already running as runner user
+    if [ "$DOCKER_MODE" = "dind" ]; then
+        echo "⚠️  Warning: Docker-in-Docker requires privileged mode and root user"
+    fi
     echo "Already running as non-root user, executing: $@"
     exec "$@"
 fi
