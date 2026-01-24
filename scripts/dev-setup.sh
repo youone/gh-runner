@@ -30,6 +30,16 @@ fi
 
 echo "Dependencies installed successfully!"
 
+# Fix root SSH ownership and permissions
+if [ -d "/root/.ssh" ]; then
+    echo "Fixing /root/.ssh ownership and permissions..."
+    chown -R root:root /root/.ssh
+    chmod 700 /root/.ssh
+    chmod 600 /root/.ssh/* 2>/dev/null || true
+    chmod 644 /root/.ssh/*.pub 2>/dev/null || true
+    echo "/root/.ssh ownership fixed!"
+fi
+
 # Copy SSH config from root to runner user
 if [ -d "/root/.ssh" ] && [ -d "/home/runner" ]; then
     echo "Copying SSH config from /root/.ssh to /home/runner/.ssh..."
