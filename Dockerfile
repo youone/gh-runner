@@ -69,11 +69,21 @@ RUN apt-get update && apt-get install -y \
     && echo "runner ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers \
     && usermod -aG docker runner \
     && wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 \
-    && chmod +x /usr/local/bin/yq
+    && chmod +x /usr/local/bin/yq \
+    && curl -sL "https://github.com/starship/starship/releases/latest/download/starship-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C /usr/local/bin \
+    && chmod +x /usr/local/bin/starship \
+    && echo 'eval "$(starship init bash)"' >> /root/.bashrc \
+    && echo 'eval "$(starship init bash)"' >> /home/runner/.bashrc \
+    && echo 'if [ -f ~/.bashrc ]; then . ~/.bashrc; fi' > /home/runner/.bash_profile \
+    && chown runner:runner /home/runner/.bashrc /home/runner/.bash_profile
 
 # Copy entrypoint script first (before switching context)
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+COPY scripts/entrypoint.sh /entrypoint.sh
+COPY scripts/dev-setup.sh /usr/local/bin/dev-setup
+RUN chmod +x /entrypoint.sh \
+    && chmod +x /usr/local/bin/dev-setup \
+    && sed -i 's/\r$//' /entrypoint.sh \
+    && sed -i 's/\r$//' /usr/local/bin/dev-setup
 
 # Copy application
 WORKDIR /app

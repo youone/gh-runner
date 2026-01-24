@@ -1,6 +1,18 @@
 #!/bin/bash
 set -e
 
+# Check for dev mode
+if [ -n "$DEV_MODE" ]; then
+    echo "🚀 Running in dev mode"
+    # If no command specified, start bash
+    if [ "$#" -eq 0 ] || [ "$1" = "node" ]; then
+        exec /bin/bash
+    else
+        exec "$@"
+    fi
+    exit 0
+fi
+
 # Validate required environment variables
 echo "Validating environment variables..."
 
