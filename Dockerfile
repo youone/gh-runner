@@ -78,20 +78,20 @@ RUN chmod +x /entrypoint.sh
 # Copy application
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY github-runner.js .
+COPY server.js .
 COPY githubRunner.js .
 COPY package.json package.json
-COPY public ./public
+COPY src ./src
 COPY fetch-all-runners-worker.js .
 
 # Extract lib.zip if it exists
-RUN if [ -f public/lib.zip ]; then \
-        cp public/lib.zip /tmp/lib.zip && cd /app/public && python3 -m zipfile -e /tmp/lib.zip . && rm /tmp/lib.zip; \
+RUN if [ -f src/lib.zip ]; then \
+        cp src/lib.zip /tmp/lib.zip && cd /app/src && python3 -m zipfile -e /tmp/lib.zip . && rm /tmp/lib.zip; \
     fi
 
 # Fix Font Awesome webfonts path
-RUN if [ -f /app/public/lib/all.min.css ]; then \
-        sed -i 's|../webfonts/|./webfonts/|g' /app/public/lib/all.min.css; \
+RUN if [ -f /app/src/lib/all.min.css ]; then \
+        sed -i 's|../webfonts/|./webfonts/|g' /app/src/lib/all.min.css; \
     fi
 
 # Create runner user and set permissions
@@ -119,12 +119,7 @@ RUN echo '# Enable history search with up/down arrow keys' > /root/.inputrc \
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD pgrep -f "run.sh" || exit 1
 
-# Environment variables (with defaults)
-ENV GITHUB_INSTANCE=github.com
-ENV RUNNER_LABELS=self-hosted,linux,docker
-ENV API_PORT=3000
-
-EXPOSE 3000 3001
+EXPOSE 3000
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["node", "github-runner.js"]
+CMD ["node", "server.js"]
