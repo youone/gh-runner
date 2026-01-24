@@ -91,17 +91,17 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY server.js .
 COPY githubRunner.js .
 COPY package.json package.json
-COPY src ./src
+COPY public ./public
 COPY fetch-all-runners-worker.js .
 
 # Extract lib.zip if it exists
-RUN if [ -f src/lib.zip ]; then \
-        cp src/lib.zip /tmp/lib.zip && cd /app/src && python3 -m zipfile -e /tmp/lib.zip . && rm /tmp/lib.zip; \
+RUN if [ -f public/lib.zip ]; then \
+        cp public/lib.zip /tmp/lib.zip && cd /app/public && python3 -m zipfile -e /tmp/lib.zip . && rm /tmp/lib.zip; \
     fi
 
 # Fix Font Awesome webfonts path
-RUN if [ -f /app/src/lib/all.min.css ]; then \
-        sed -i 's|../webfonts/|./webfonts/|g' /app/src/lib/all.min.css; \
+RUN if [ -f /app/public/lib/all.min.css ]; then \
+        sed -i 's|../webfonts/|./webfonts/|g' /app/public/lib/all.min.css; \
     fi
 
 # Create runner user and set permissions

@@ -1,2 +1,5 @@
 node_modules
 .env
+public/lib/*.js*
+public/lib/*.css*
+public/lib/webfonts

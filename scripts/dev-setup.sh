@@ -72,3 +72,6 @@ if [ -d "node_modules" ]; then
 else
     echo "node_modules not found. Run 'npm install' first."
 fi 
+
+cp -r /app/public/lib /workspace/public/lib
+chown -R runner:runner /workspace/public/lib
