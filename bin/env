@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+function encryptFile(inputFile, outputFile, key) {
+  try {
+    const data = fs.readFileSync(inputFile, 'utf8');
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(key.padEnd(32, '0').substring(0, 32)), iv);
+    let encrypted = iv.toString('hex');
+    encrypted += cipher.update(data, 'utf8', 'hex');
+    encrypted += cipher.final('hex');
+    fs.writeFileSync(outputFile, encrypted);
+    return true;
+  } catch (error) {
+    console.error('Error encrypting file:', error.message);
+    return false;
+  }
+}
+
+function decryptFile(inputFile, outputFile, key) {
+  try {
+    const data = fs.readFileSync(inputFile, 'utf8');
+    const iv = Buffer.from(data.substring(0, 32), 'hex');
+    const encrypted = data.substring(32);
+    const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(key.padEnd(32, '0').substring(0, 32)), iv);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    fs.writeFileSync(outputFile, decrypted);
+    return true;
+  } catch (error) {
+    console.error('Error decrypting file:', error.message);
+    return false;
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  
+  if (args.length < 1) {
+    console.error('Usage: env-encrypt <encrypt|decrypt> [filename]');
+    process.exit(1);
+  }
+  
+  const operation = args[0].toLowerCase();
+  const filename = args[1] || 'env';
+  
+  if (operation !== 'encrypt' && operation !== 'decrypt') {
+    console.error('First argument must be "encrypt" or "decrypt"');
+    process.exit(1);
+  }
+  
+  const envFile = path.join(process.cwd(), '.env');
+  const encryptedFile = path.join(process.cwd(), filename);
+  
+  if (operation === 'encrypt') {
+    if (!fs.existsSync(envFile)) {
+      console.error('.env file not found in current directory');
+      process.exit(1);
+    }
+  } else {
+    if (!fs.existsSync(encryptedFile)) {
+      console.error(`${filename} file not found in current directory`);
+      process.exit(1);
+    }
+  }
+  
+  process.stdout.write(`Enter ${operation} password: `);
+  
+  const readline = require('readline');
+  readline.emitKeypressEvents(process.stdin);
+  
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true);
+  }
+  
+  let password = '';
+  
+  process.stdin.on('keypress', (char, key) => {
+    if (key && key.name === 'return') {
+      process.stdin.pause();
+      if (process.stdin.isTTY) {
+        process.stdin.setRawMode(false);
+      }
+      process.stdout.write('\n');
+      
+      if (!password || password.trim().length === 0) {
+        console.error('Password cannot be empty');
+        process.exit(1);
+      }
+      
+      let success;
+      if (operation === 'encrypt') {
+        success = encryptFile(envFile, encryptedFile, password.trim());
+        if (success) {
+          console.log(`Successfully encrypted .env file to ${filename}`);
+        }
+      } else {
+        success = decryptFile(encryptedFile, envFile, password.trim());
+        if (success) {
+          console.log(`Successfully decrypted ${filename} file to .env`);
+        }
+      }
+      
+      if (!success) {
+        console.error(`Failed to ${operation} file`);
+        process.exit(1);
+      }
+    } else if (key && key.name === 'backspace') {
+      if (password.length > 0) {
+        password = password.slice(0, -1);
+        process.stdout.write('\b \b');
+      }
+    } else if (char && !key.ctrl && !key.meta) {
+      password += char;
+      process.stdout.write('*');
+    }
+  });
+}
+
+if (require.main === module) {
+  main();
+}

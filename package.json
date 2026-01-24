@@ -4,7 +4,8 @@
   "description": "Minimal GitHub Actions runner service with management API",
   "main": "index.js",
   "scripts": {
-    "start": "node github-runner.js"
+    "build": "webpack --mode production",
+    "dev": "webpack serve --mode development --open"
   },
   "dependencies": {
     "@octokit/rest": "^20.0.2",
