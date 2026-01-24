@@ -111,6 +111,11 @@ RUN chown -R runner:runner /app \
     && mkdir -p /home/runner/runners \
     && chown -R runner:runner /home/runner/runners
 
+# Configure git safe.directory for runner user
+USER runner
+RUN git config --global --add safe.directory /workspace
+USER root
+
 # Configure history search in .inputrc for root and runner users
 RUN echo '# Enable history search with up/down arrow keys' > /root/.inputrc \
     && echo '"\e[A": history-search-backward' >> /root/.inputrc \

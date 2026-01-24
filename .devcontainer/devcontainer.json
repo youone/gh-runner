@@ -1,0 +1,24 @@
+{
+  "name": "Runner Swarm Dev Container",
+  "image": "tamfrost/gh-runner",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.vscode-json",
+        "ms-nodeazure.vscode-docker",
+        "ms-vscode.vscode-typescript-next"
+      ]
+    }
+  },
+  "forwardPorts": [3000, 443],
+  "workspaceFolder": "/workspace",
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+    "source=${localWorkspaceFolder}/.env,target=/workspace/.env,type=bind,consistency=cached",
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=/home/runner/.ssh,type=bind,consistency=cached"
+  ],
+  "postCreateCommand": "npm install && dev-setup",
+  "postStartCommand": "sudo groupadd -f docker && sudo usermod -aG docker $(whoami) && sudo chgrp docker /var/run/docker.sock && sudo chmod g+rw /var/run/docker.sock",
+  "runArgs": ["--env-file", "${localWorkspaceFolder}/.env"]
+}
