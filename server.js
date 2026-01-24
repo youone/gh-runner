@@ -13,6 +13,7 @@ const WebSocket = require('ws');
 const pty = require('node-pty');
 const https = require('https');
 const session = require('express-session');
+const e = require('express');
 
 const execAsync = promisify(exec);
 
@@ -23,9 +24,9 @@ const DEFAULT_GITHUB_TOKEN = process.env.GITHUB_TOKEN; // Default token from env
 const RUNNER_LABELS = process.env.RUNNER_LABELS || 'self-hosted,linux,docker';
 const API_PORT = process.env.API_PORT || 3000;
 const RUNNER_TAG = process.env.RUNNER_TAG || '';
-const BASE_URL = process.env.BASE_URL;
 const GITHUB_OAUTH_CLIENT_ID = process.env.GITHUB_TF_OAUTH2_CLIENT_ID;
 const GITHUB_OAUTH_CLIENT_SECRET = process.env.GITHUB_TF_OAUTH2_CLIENT_SECRET;
+let BASE_URL = process.env.BASE_URL;
 
 console.log('🚀 Starting GitHub Runner Manager...');
 console.log(`📋 Configuration:`);
@@ -105,10 +106,13 @@ class GitHubRunnerManager {
         console.log('🔐 OAuth2 credentials configured - login via /auth/github');
         
         // Check if BASE_URL is configured (required for OAuth callback)
-        if (!process.env.BASE_URL) {
+        if (process.env.BASE_URL) {
+          BASE_URL = BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL;
+        }
+        else {
           throw new Error('BASE_URL is required when using OAuth2 (e.g., http://192.168.1.29/github/)');
         }
-        
+
         // Don't throw error, let the API start so user can login via browser
         return;
       } else {
@@ -155,10 +159,7 @@ class GitHubRunnerManager {
       return;
     }
 
-    const baseUrl = GITHUB_INSTANCE === 'github.com'
-      ? 'https://api.github.com'
-      : `https://${GITHUB_INSTANCE}/api/v3`;
-
+    const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
     console.log(`🔧 Setting up default Octokit with token type: ${DEFAULT_GITHUB_TOKEN.startsWith('ghp_') ? 'PAT' : DEFAULT_GITHUB_TOKEN.startsWith('gho_') ? 'OAuth' : 'Unknown'}`);
     console.log(`🔧 Token preview: ${DEFAULT_GITHUB_TOKEN.substring(0, 10)}...`);
 
@@ -169,7 +170,7 @@ class GitHubRunnerManager {
 
     this.octokit = new Octokit({
       auth: DEFAULT_GITHUB_TOKEN,
-      baseUrl,
+      githubUrl,
       request: {
         agent: agent
       }
@@ -182,17 +183,14 @@ class GitHubRunnerManager {
   getOctokitForRequest(req) {
     const sessionToken = req.session?.githubToken;
     if (sessionToken) {
-      const baseUrl = GITHUB_INSTANCE === 'github.com'
-        ? 'https://api.github.com'
-        : `https://${GITHUB_INSTANCE}/api/v3`;
-
+      const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
       const agent = new https.Agent({
         rejectUnauthorized: false
       });
 
       return new Octokit({
         auth: sessionToken,
-        baseUrl,
+        githubUrl,
         request: { agent }
       });
     }
@@ -211,17 +209,14 @@ class GitHubRunnerManager {
 
   // Helper to create Octokit from a specific token
   createOctokitFromToken(token) {
-    const baseUrl = GITHUB_INSTANCE === 'github.com'
-      ? 'https://api.github.com'
-      : `https://${GITHUB_INSTANCE}/api/v3`;
-
+    const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
     const agent = new https.Agent({
       rejectUnauthorized: false
     });
 
     return new Octokit({
       auth: token,
-      baseUrl,
+      githubUrl,
       request: { agent }
     });
   }
@@ -617,7 +612,7 @@ class GitHubRunnerManager {
       const urlPath = req.url;
       console.log('🔌 WebSocket connection to:', urlPath);
 
-      // Check if this is a terminal connection (handle BASE_URL path)
+      // Check if this is a terminal connection
       if (urlPath === '/terminal' || urlPath.endsWith('/terminal')) {
         this.handleTerminalConnection(ws);
         return;
@@ -698,7 +693,7 @@ class GitHubRunnerManager {
       runnerLabels: RUNNER_LABELS,
       runnerTag: RUNNER_TAG,
       apiPort: API_PORT,
-      baseUrl: BASE_URL || null,
+      baseUrl: BASE_URL || null, //BASE_URL usage
       needsAuth: !isAuthenticated,
       hasOAuthConfig: !!(GITHUB_OAUTH_CLIENT_ID && GITHUB_OAUTH_CLIENT_SECRET)
     });
@@ -765,25 +760,14 @@ class GitHubRunnerManager {
       return res.status(400).send('OAuth2 credentials not configured');
     }
 
-    const baseUrl = GITHUB_INSTANCE === 'github.com'
-      ? 'https://github.com'
-      : `https://${GITHUB_INSTANCE}`;
+    const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://github.com' : `https://${GITHUB_INSTANCE}`;
 
     // Parse BASE_URL to get the full callback URL
     let redirectUri;
-    if (BASE_URL) {
-      // BASE_URL includes protocol, host, and path (e.g., http://192.168.1.29/github/)
-      const baseURL = BASE_URL.endsWith('/') 
-        ? BASE_URL.slice(0, -1) 
-        : BASE_URL;
-      redirectUri = `${baseURL}/auth/github/callback`;
-    } else {
-      // Fallback to old behavior
-      const protocol = req.headers['x-forwarded-proto'] || 'http';
-      redirectUri = `${protocol}://${req.headers.host}/auth/github/callback`;
-    }
+    // BASE_URL includes protocol, host, and path (e.g., http://192.168.1.29/github/)
+    redirectUri = `${BASE_URL}/auth/github/callback`; //BASE_URL usage
 
-    const authUrl = `${baseUrl}/login/oauth/authorize?client_id=${GITHUB_OAUTH_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=repo%20workflow`;
+    const authUrl = `${githubUrl}/login/oauth/authorize?client_id=${GITHUB_OAUTH_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=repo%20workflow`;
 
     console.log(`🔐 Starting OAuth flow`);
     console.log(`🔐 BASE_URL: ${BASE_URL || 'NOT SET'}`);
@@ -801,25 +785,19 @@ class GitHubRunnerManager {
     // Determine home URL from BASE_URL
     console.log(`🔐 authGitHubCallback - BASE_URL from env: "${BASE_URL}"`);
     console.log(`🔐 authGitHubCallback - process.env.BASE_URL: "${process.env.BASE_URL}"`);
-    const homeUrl = BASE_URL 
-      ? (BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL)
-      : '/';
-    console.log(`🔐 authGitHubCallback - computed homeUrl: "${homeUrl}"`);
+    console.log(`🔐 authGitHubCallback - computed homeUrl: "${BASE_URL}"`);
 
     if (error) {
       console.error(`❌ OAuth error: ${error}`);
-      return res.send(`<html><body><h1>Authorization Failed</h1><p>Error: ${error}</p><p><a href="${homeUrl}">Return to home</a></p></body></html>`);
+      return res.send(`<html><body><h1>Authorization Failed</h1><p>Error: ${error}</p><p><a href="${BASE_URL}">Return to home</a></p></body></html>`); //BASE_URL usage
     }
 
     if (!code) {
-      return res.send(`<html><body><h1>No Authorization Code</h1><p><a href="${homeUrl}">Return to home</a></p></body></html>`);
+      return res.send(`<html><body><h1>No Authorization Code</h1><p><a href="${BASE_URL}">Return to home</a></p></body></html>`); //BASE_URL usage
     }
 
     try {
-      const baseUrl = GITHUB_INSTANCE === 'github.com'
-        ? 'https://github.com'
-        : `https://${GITHUB_INSTANCE}`;
-
+      const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://github.com' : `https://${GITHUB_INSTANCE}`;
       // Configure HTTPS agent to accept self-signed certificates
       const agent = new https.Agent({
         rejectUnauthorized: false
@@ -827,7 +805,7 @@ class GitHubRunnerManager {
 
       console.log('🔑 Exchanging authorization code for access token...');
       const tokenResponse = await axios.post(
-        `${baseUrl}/login/oauth/access_token`,
+        `${githubUrl}/login/oauth/access_token`,
         {
           client_id: GITHUB_OAUTH_CLIENT_ID,
           client_secret: GITHUB_OAUTH_CLIENT_SECRET,
@@ -851,12 +829,9 @@ class GitHubRunnerManager {
         console.log('✅ Token stored in user session');
         
         // Redirect to BASE_URL or home path
-        const redirectUrl = BASE_URL 
-          ? (BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL)
-          : '/';
-        console.log(`🔐 OAuth successful, redirecting to: ${redirectUrl}`);
+        console.log(`🔐 OAuth successful, redirecting to: ${BASE_URL}`);
         console.log(`🔐 BASE_URL environment variable: ${BASE_URL || 'NOT SET'}`);
-        res.redirect(redirectUrl);
+        res.redirect(BASE_URL); //BASE_URL usage
       } else {
         throw new Error('No access token in response');
       }
@@ -864,11 +839,8 @@ class GitHubRunnerManager {
       console.error('❌ Token exchange failed:', error.message);
       console.log(`🔐 ERROR HANDLER - BASE_URL: "${BASE_URL}"`);
       console.log(`🔐 ERROR HANDLER - process.env.BASE_URL: "${process.env.BASE_URL}"`);
-      const homeUrl = BASE_URL 
-        ? (BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL)
-        : '/';
-      console.log(`🔐 ERROR HANDLER - computed homeUrl: "${homeUrl}"`);
-      res.send(`<html><body><h1>Token Exchange Failed</h1><p>${error.message}</p><p><a href="${homeUrl}">Return to home</a></p></body></html>`);
+      console.log(`🔐 ERROR HANDLER - computed homeUrl: "${BASE_URL}"`);
+      res.send(`<html><body><h1>Token Exchange Failed</h1><p>${error.message}</p><p><a href="${BASE_URL}">Return to home</a></p></body></html>`); //BASE_URL usage
     }
   }
 
@@ -935,15 +907,13 @@ class GitHubRunnerManager {
     
     // Parse BASE_URL to extract the path component for mounting
     let basePath = '';
-    if (BASE_URL) {
-      try {
-        const url = new URL(BASE_URL);
-        basePath = url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname;
-        if (basePath === '/') basePath = '';
-        console.log(`🔧 Mounting app at base path: "${basePath}"`);
-      } catch (error) {
-        console.warn(`⚠️ Could not parse BASE_URL: ${BASE_URL}, using root path`);
-      }
+    try {
+      const url = new URL(BASE_URL); //BASE_URL usage
+      basePath = url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname;
+      if (basePath === '/') basePath = '';
+      console.log(`🔧 Mounting app at base path: "${basePath}"`);
+    } catch (error) {
+      console.warn(`⚠️ Could not parse BASE_URL: ${BASE_URL}, using root path`);
     }
     
     // Configure helmet to allow redirects
