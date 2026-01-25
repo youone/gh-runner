@@ -68,6 +68,9 @@ kubectl wait --for=condition=available --timeout=300s deployment/headlamp -n hea
 
 echo "Headlamp installed successfully"
 
+echo "Setting up basic authentication for Headlamp..."
+kubectl create secret generic basic-auth -n headlamp --from-literal=auth='admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/'
+
 echo "Installing NGINX Ingress Controller..."
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
 
@@ -114,6 +117,10 @@ kind: Ingress
 metadata:
   name: headlamp-ingress
   namespace: headlamp
+  annotations:
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: 'Authentication Required - Headlamp'
 spec:
   ingressClassName: nginx
   rules:
@@ -132,4 +139,8 @@ echo "Ingress resources created successfully"
 
 echo "Setup complete!"
 echo "Access ArgoCD at: http://localhost:8888/argocd"
-echo "Access Headlamp at: http://localhost:8888/headlamp"
+echo "Access Headlamp at: http://localhost:8888/headlamp/"
+echo ""
+echo "Headlamp Login credentials:"
+echo "Username: admin"
+echo "Password: password"
