@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: github-runner-service
+  repository: tamfrost/gh-runner
   pullPolicy: IfNotPresent
   tag: "latest"
 
