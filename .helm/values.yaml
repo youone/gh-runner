@@ -115,9 +115,9 @@ env:
   # - name: GITHUB_REPO
   #   value: "your-repo"
 
-envFrom: []
-  # - secretRef:
-  #     name: github-runner-secrets
+envFrom:
+  - secretRef:
+      name: github-runner-secrets
   # - configMapRef:
   #     name: github-runner-config
 
