@@ -1,0 +1,129 @@
+replicaCount: 1
+
+image:
+  repository: github-runner-service
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  fsGroup: 2000
+
+securityContext:
+  privileged: true
+  capabilities:
+    add:
+    - SYS_ADMIN
+  readOnlyRootFilesystem: false
+  runAsNonRoot: false
+  runAsUser: 0
+
+service:
+  type: ClusterIP
+  port: 3000
+  targetPort: 3000
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "github-runner-service"
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # nginx.ingress.kubernetes.io/rewrite-target: /
+  hosts:
+    - host: github-runner.local
+      paths:
+        - path: /ghrunners/
+          pathType: Prefix
+  tls: []
+  #  - secretName: github-runner-tls
+  #    hosts:
+  #      - github-runner.local
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 4Gi
+  requests:
+    cpu: 500m
+    memory: 1Gi
+
+livenessProbe:
+  httpGet:
+    path: /ghrunners/health
+    port: http
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+readinessProbe:
+  httpGet:
+    path: /ghrunners/health
+    port: http
+  initialDelaySeconds: 45
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 6
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+volumes: []
+
+volumeMounts: []
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+env:
+  - name: PORT
+    value: "3000"
+  - name: NODE_ENV
+    value: "production"
+  # GitHub credentials - should be provided via secrets
+  # - name: GITHUB_TOKEN
+  #   valueFrom:
+  #     secretKeyRef:
+  #       name: github-credentials
+  #       key: token
+  # - name: GITHUB_ORG
+  #   value: "your-org"
+  # - name: GITHUB_REPO
+  #   value: "your-repo"
+
+envFrom: []
+  # - secretRef:
+  #     name: github-runner-secrets
+  # - configMapRef:
+  #     name: github-runner-config
+
+persistence:
+  enabled: false
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 10Gi
+  mountPath: /app/data

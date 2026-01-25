@@ -114,6 +114,11 @@ chmod +x kubectl
 mv kubectl /usr/local/bin/kubectl
 echo "kubectl installed successfully!"
 
+echo "Setting up KUBECONFIG environment variable..."
+echo 'export KUBECONFIG=~/.kube/config' >> ~/.bashrc
+export KUBECONFIG=~/.kube/config
+echo "KUBECONFIG set to ~/.kube/config"
+
 echo "Installing OpenShift CLI (oc)..."
 curl -L https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-linux.tar.gz -o oc.tar.gz
 tar xvzf oc.tar.gz

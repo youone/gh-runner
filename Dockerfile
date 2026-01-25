@@ -82,11 +82,14 @@ RUN apt-get update && apt-get install -y \
 # Copy entrypoint script first (before switching context)
 COPY scripts/entrypoint.sh /entrypoint.sh
 COPY scripts/dev-setup.sh /usr/local/bin/dev-setup
+COPY scripts/k8s-setup.sh /usr/local/bin/k8s-setup
 RUN chmod +x /entrypoint.sh \
     && chmod +x /usr/local/bin/dev-setup \
+    && chmod +x /usr/local/bin/k8s-setup \
     && sed -i 's/\r$//' /entrypoint.sh \
-    && sed -i 's/\r$//' /usr/local/bin/dev-setup
-
+    && sed -i 's/\r$//' /usr/local/bin/dev-setup \
+    && sed -i 's/\r$//' /usr/local/bin/k8s-setup
+    
 # Copy application
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

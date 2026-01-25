@@ -848,12 +848,19 @@ class GitHubRunnerManager {
     console.log('🖥️ Terminal WebSocket client connected');
 
     // Spawn bash shell with PTY for proper interactive terminal
-    const shell = pty.spawn('/bin/bash', [], {
+    const shell = pty.spawn('/bin/bash', ['-i'], {
       name: 'xterm-256color',
       cols: 120,
       rows: 30,
       cwd: '/home/runner',
-      env: process.env
+      env: {
+        ...process.env,
+        HOME: '/home/runner',
+        USER: 'runner',
+        SHELL: '/bin/bash',
+        TERM: 'xterm-256color',
+        PS1: '\\u@\\h:\\w\\$ '
+      }
     });
 
     // Send data from shell to websocket
@@ -927,12 +934,14 @@ class GitHubRunnerManager {
     }));
     
     // Session middleware with secure configuration
+    const cookiePath = basePath || '/';
     this.app.use(session({
       secret: process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'),
       resave: false,
       saveUninitialized: false,
       cookie: {
-        secure: process.env.NODE_ENV === 'production', // Use secure cookies in production
+        path: cookiePath,
+        secure: false, // Set to false since we're behind a reverse proxy
         httpOnly: true,
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
         sameSite: 'lax' // Allow cookies in same-site contexts

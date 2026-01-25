@@ -10,7 +10,7 @@
       ]
     }
   },
-  "forwardPorts": [3000, 443],
+  "forwardPorts": [3000, 443, 8888],
   "workspaceFolder": "/workspace",
   "mounts": [
     "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",

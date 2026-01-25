@@ -1,10 +1,10 @@
 #!/bin/bash
 
-set -e
+set +e
 
 echo "Checking for kind cluster..."
 if ! kind get clusters | grep -q "kind"; then
-    echo "Creating kind cluster with port mappings..."
+    echo "Creating kind cluster with port mappings and OIDC configuration..."
     cat <<EOF | kind create cluster --name kind --config=-
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -16,6 +16,15 @@ nodes:
     nodeRegistration:
       kubeletExtraArgs:
         node-labels: "ingress-ready=true"
+  - |
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        oidc-issuer-url: "https://dspdf.sys.utv/keycloak/realms/master"
+        oidc-client-id: "headlamp"
+        oidc-username-claim: "preferred_username"
+        oidc-groups-claim: "groups"
+        oidc-ca-file: "/etc/ssl/certs/dspdf-cert.pem"
   extraPortMappings:
   - containerPort: 80
     hostPort: 8888
@@ -23,6 +32,10 @@ nodes:
   - containerPort: 443
     hostPort: 8889
     protocol: TCP
+  extraMounts:
+  - hostPath: /etc/ssl/certs/dspdf-cert.pem
+    containerPath: /etc/ssl/certs/dspdf-cert.pem
+    readOnly: true
 EOF
     echo "Waiting for cluster to be ready..."
     kubectl wait --for=condition=ready node --all --timeout=300s
@@ -35,6 +48,25 @@ kubectl config use-context kind-kind
 
 echo "Verifying cluster connection..."
 kubectl cluster-info
+
+echo "Creating ClusterRoleBinding for OIDC admin user..."
+cat <<EOF | kubectl apply -f -
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oidc-admin-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+- kind: User
+  name: "admin"
+  apiGroup: rbac.authorization.k8s.io
+EOF
+
+echo "Creating ClusterRoleBinding for all authenticated users..."
+kubectl create clusterrolebinding oidc-cluster-admin --clusterrole=cluster-admin --group=system:authenticated 2>/dev/null || echo "ClusterRoleBinding already exists"
 
 echo "Adding Helm repositories..."
 helm repo add argo https://argoproj.github.io/argo-helm
@@ -57,19 +89,39 @@ kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -
 
 echo "ArgoCD installed and authentication disabled"
 
+echo "Configuring Headlamp with Keycloak OIDC..."
+OIDC_CLIENT_ID="headlamp"
+OIDC_CLIENT_SECRET="L13nYgIffwVwfLl4xYvAiaDT1oDiSbgm"
+OIDC_ISSUER_URL="https://dspdf.sys.utv/keycloak/realms/master"
+OIDC_CALLBACK_URL="http://localhost:8888/headlamp/oidc-callback"
+
+HEADLAMP_VALUES=$(mktemp)
+cat > "$HEADLAMP_VALUES" <<EOF
+config:
+  inCluster: true
+  pluginsDir: /headlamp/plugins
+  baseURL: /headlamp
+  extraArgs:
+    - "-oidc-skip-tls-verify"
+  oidc:
+    clientID: "${OIDC_CLIENT_ID}"
+    clientSecret: "${OIDC_CLIENT_SECRET}"
+    issuerURL: "${OIDC_ISSUER_URL}"
+    scopes: "openid,profile,email"
+    callbackURL: "${OIDC_CALLBACK_URL}"
+    usePKCE: true
+EOF
+
 echo "Installing Headlamp with Helm..."
 helm upgrade --install headlamp headlamp/headlamp --namespace headlamp --create-namespace \
-  --set config.inCluster=true \
-  --set config.pluginsDir=/headlamp/plugins \
-  --set config.baseURL=/headlamp
+  -f "$HEADLAMP_VALUES"
+
+rm -f "$HEADLAMP_VALUES"
 
 echo "Waiting for Headlamp to be ready..."
 kubectl wait --for=condition=available --timeout=300s deployment/headlamp -n headlamp
 
 echo "Headlamp installed successfully"
-
-echo "Setting up basic authentication for Headlamp..."
-kubectl create secret generic basic-auth -n headlamp --from-literal=auth='admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/'
 
 echo "Installing NGINX Ingress Controller..."
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
@@ -117,10 +169,6 @@ kind: Ingress
 metadata:
   name: headlamp-ingress
   namespace: headlamp
-  annotations:
-    nginx.ingress.kubernetes.io/auth-type: basic
-    nginx.ingress.kubernetes.io/auth-secret: basic-auth
-    nginx.ingress.kubernetes.io/auth-realm: 'Authentication Required - Headlamp'
 spec:
   ingressClassName: nginx
   rules:
@@ -138,9 +186,8 @@ EOF
 echo "Ingress resources created successfully"
 
 echo "Setup complete!"
-echo "Access ArgoCD at: http://localhost:8888/argocd"
+echo "Access Headlamp at: http://localhost:8888/argocd/"
 echo "Access Headlamp at: http://localhost:8888/headlamp/"
 echo ""
-echo "Headlamp Login credentials:"
-echo "Username: admin"
-echo "Password: password"
+echo "Headlamp will authenticate via Keycloak at: ${OIDC_ISSUER_URL}"
+echo "Login with your Keycloak credentials"

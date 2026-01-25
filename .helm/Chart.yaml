@@ -1,0 +1,13 @@
+apiVersion: v2
+name: github-runner-service
+description: A Helm chart for GitHub Actions runner service with management API
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - github
+  - runner
+  - actions
+  - ci-cd
+maintainers:
+  - name: GitHub Runner Service Team
