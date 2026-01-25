@@ -104,4 +104,24 @@ if [ -n "$USE_DOCKER_IN_DOCKER" ] && [ "$USE_DOCKER_IN_DOCKER" = "true" ]; then
     fi
 fi
 
+echo "Installing kind..."
 curl -Lo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64 && chmod +x /usr/local/bin/kind
+echo "kind installed successfully!"
+
+echo "Installing kubectl..."
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+chmod +x kubectl
+mv kubectl /usr/local/bin/kubectl
+echo "kubectl installed successfully!"
+
+echo "Installing OpenShift CLI (oc)..."
+curl -L https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-linux.tar.gz -o oc.tar.gz
+tar xvzf oc.tar.gz
+chmod +x oc kubectl
+mv oc /usr/local/bin/oc
+rm -f oc.tar.gz README.md
+echo "oc installed successfully!"
+
+echo "Installing Helm..."
+curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+echo "Helm installed successfully!"
