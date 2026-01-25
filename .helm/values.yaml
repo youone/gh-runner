@@ -37,24 +37,19 @@ service:
   annotations: {}
 
 ingress:
-  enabled: false
+  enabled: true
   className: "nginx"
   annotations:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-connect-timeout: "3600"
     nginx.ingress.kubernetes.io/websocket-services: "github-runner-service"
-    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    # nginx.ingress.kubernetes.io/rewrite-target: /
   hosts:
-    - host: github-runner.local
+    - host: dspdf.sys.utv
       paths:
-        - path: /ghrunners/
+        - path: /ghrunners
           pathType: Prefix
   tls: []
-  #  - secretName: github-runner-tls
-  #    hosts:
-  #      - github-runner.local
 
 resources:
   limits:
