@@ -24,10 +24,23 @@ class RunnerManager {
         
         this.ws = new WebSocket(wsUrl);
 
+        const connectTimeoutMs = 10000;
+        const connectTimer = setTimeout(() => {
+            if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+                console.warn('WebSocket connection timed out, retrying...');
+                try {
+                    this.ws.close();
+                } catch (error) {
+                    console.warn('WebSocket close failed after timeout:', error);
+                }
+            }
+        }, connectTimeoutMs);
+
         const statusIndicator = document.getElementById('wsStatus');
         const logsList = document.getElementById('logsList');
 
         this.ws.onopen = () => {
+            clearTimeout(connectTimer);
             console.log('WebSocket connected');
             statusIndicator.textContent = '● Connected';
             statusIndicator.style.color = '#2da44e';
@@ -60,12 +73,14 @@ class RunnerManager {
         };
 
         this.ws.onerror = (error) => {
+            clearTimeout(connectTimer);
             console.error('WebSocket error:', error);
             statusIndicator.textContent = '● Error';
             statusIndicator.style.color = '#cf222e';
         };
 
         this.ws.onclose = () => {
+            clearTimeout(connectTimer);
             console.log('WebSocket disconnected');
             statusIndicator.textContent = '● Disconnected';
             statusIndicator.style.color = '#999';
@@ -80,6 +95,12 @@ class RunnerManager {
         document.getElementById('addRunnerForm').addEventListener('submit', (e) => {
             e.preventDefault();
             this.addRunner();
+        });
+
+        // Clear repository selection error state on change
+        const instanceSelect = document.getElementById('instanceSelect');
+        instanceSelect.addEventListener('change', () => {
+            instanceSelect.classList.remove('input-error');
         });
 
         // Set up refresh button
@@ -527,7 +548,8 @@ class RunnerManager {
     async addRunner() {
         const name = document.getElementById('runnerName').value.trim();
         const labels = document.getElementById('runnerLabels').value.trim();
-        const instanceName = document.getElementById('instanceSelect').value.trim();
+        const instanceSelect = document.getElementById('instanceSelect');
+        const instanceName = instanceSelect.value.trim();
 
         if (!name) {
             this.showMessage('Runner name is required', 'error');
@@ -535,9 +557,13 @@ class RunnerManager {
         }
 
         if (!instanceName) {
+            instanceSelect.classList.add('input-error');
+            instanceSelect.focus();
             this.showMessage('Please select a repository', 'error');
             return;
         }
+
+        instanceSelect.classList.remove('input-error');
 
         this.setLoading(true);
         try {
@@ -723,7 +749,20 @@ class RunnerManager {
         
         this.terminalWs = new WebSocket(wsUrl);
 
+        const connectTimeoutMs = 10000;
+        const connectTimer = setTimeout(() => {
+            if (this.terminalWs && this.terminalWs.readyState === WebSocket.CONNECTING) {
+                console.warn('Terminal WebSocket connection timed out, retrying...');
+                try {
+                    this.terminalWs.close();
+                } catch (error) {
+                    console.warn('Terminal WebSocket close failed after timeout:', error);
+                }
+            }
+        }, connectTimeoutMs);
+
         this.terminalWs.onopen = () => {
+            clearTimeout(connectTimer);
             console.log('Terminal WebSocket connected');
             this.terminal.write('\r\n*** Connected to runner container terminal ***\r\n\r\n');
         };
@@ -742,11 +781,13 @@ class RunnerManager {
         };
 
         this.terminalWs.onerror = (error) => {
+            clearTimeout(connectTimer);
             console.error('Terminal WebSocket error:', error);
             this.terminal.write('\r\n\x1b[31mWebSocket error\x1b[0m\r\n');
         };
 
         this.terminalWs.onclose = () => {
+            clearTimeout(connectTimer);
             console.log('Terminal WebSocket disconnected');
             this.terminal.write('\r\n*** Disconnected from terminal ***\r\n');
         };

@@ -73,9 +73,6 @@ else
     echo "node_modules not found. Run 'npm install' first."
 fi 
 
-cp -r /app/public/lib /workspace/public/.
-chown -R runner:runner /workspace/public/lib
-
 # Start Docker-in-Docker if requested, even in dev mode
 if [ -n "$USE_DOCKER_IN_DOCKER" ] && [ "$USE_DOCKER_IN_DOCKER" = "true" ]; then
     if [ "$(id -u)" = "0" ]; then
@@ -106,4 +103,5 @@ if [ -n "$USE_DOCKER_IN_DOCKER" ] && [ "$USE_DOCKER_IN_DOCKER" = "true" ]; then
         echo "⚠️  Warning: Docker-in-Docker requires privileged mode and root user"
     fi
 fi
-    
+
+curl -Lo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64 && chmod +x /usr/local/bin/kind
