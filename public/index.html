@@ -342,6 +342,19 @@
             object-fit: cover;
         }
 
+        .user-avatar-fallback {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background-color: #0969da;
+            color: white;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
         .user-details {
             display: flex;
             flex-direction: column;
@@ -415,6 +428,7 @@
             <h1 style="margin: 0; border: none; padding: 0;"><i class="fab fa-github"></i> GitHub Runner Manager</h1>
             <div id="userInfo" class="user-info hidden">
                 <img id="userAvatar" class="user-avatar" src="" alt="User">
+                <div id="userAvatarFallback" class="user-avatar-fallback"></div>
                 <div class="user-details">
                     <span id="userName" class="user-name"></span>
                     <span id="userLogin" class="user-login"></span>

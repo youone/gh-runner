@@ -727,6 +727,71 @@ class GitHubRunnerManager {
     }
   }
 
+  async getAvatar(req, res) {
+    // Avatar URLs are public, but we'll use Octokit's request to handle auth if needed
+    try {
+      const userId = req.params.userId;
+      const avatarUrl = GITHUB_INSTANCE === 'github.com'
+        ? `https://avatars.githubusercontent.com/u/${userId}`
+        : `https://avatars.${GITHUB_INSTANCE}/u/${userId}`;
+
+      console.log(`🖼️ Proxying avatar from: ${avatarUrl}`);
+      console.log(`🖼️ User ID: ${userId}`);
+      console.log(`🖼️ GITHUB_INSTANCE: ${GITHUB_INSTANCE}`);
+
+      // Use Octokit's request method which handles auth and SSL certificates
+      const octokit = this.getOctokitForRequest(req) || this.octokit;
+      
+      if (!octokit) {
+        // Fallback to axios if no Octokit available
+        const response = await axios.get(avatarUrl, {
+          responseType: 'arraybuffer',
+          httpsAgent: new https.Agent({
+            rejectUnauthorized: false
+          }),
+          timeout: 10000,
+          maxRedirects: 5,
+          headers: {
+            'User-Agent': 'GitHub-Runner-Manager'
+          }
+        });
+        
+        const contentType = response.headers['content-type'] || 'image/png';
+        res.set('Content-Type', contentType);
+        res.set('Cache-Control', 'public, max-age=3600');
+        res.send(response.data);
+        console.log(`✅ Avatar sent to client (via axios)`);
+        return;
+      }
+
+      // Use Octokit's request method
+      const response = await octokit.request('GET ' + avatarUrl, {
+        headers: {
+          'User-Agent': 'GitHub-Runner-Manager'
+        },
+        request: {
+          timeout: 10000
+        }
+      });
+
+      console.log(`✅ Avatar response received: ${response.data.length} bytes`);
+
+      // Determine content type (Octokit returns binary data)
+      const contentType = response.headers['content-type'] || 'image/png';
+      res.set('Content-Type', contentType);
+      res.set('Cache-Control', 'public, max-age=3600');
+      
+      // Send binary data
+      res.send(Buffer.from(response.data));
+      
+      console.log(`✅ Avatar sent to client (via Octokit)`);
+    } catch (error) {
+      console.error('❌ Failed to fetch avatar:', error.message);
+      console.error('❌ Error stack:', error.stack);
+      res.status(404).send('Avatar not found');
+    }
+  }
+
   async getRepos(req, res) {
     console.log(`📦 getRepos - Session ID: ${req.sessionID}`);
     console.log(`📦 getRepos - Has session: ${!!req.session}`);
@@ -1049,6 +1114,9 @@ class GitHubRunnerManager {
 
     // User info endpoint
     router.get('/user', this.getUser.bind(this));
+
+    // Avatar proxy endpoint to bypass CORS issues
+    router.get('/avatar/:userId', this.getAvatar.bind(this));
 
     // Repository list endpoint
     router.get('/repos', this.getRepos.bind(this));

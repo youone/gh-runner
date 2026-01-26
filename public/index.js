@@ -240,18 +240,57 @@ class RunnerManager {
             
             const user = await response.json();
             
+            console.log('👤 User data received:', user);
+            console.log('🖼️ Avatar URL from GitHub:', user.avatar_url);
+            console.log('🆔 User ID:', user.id);
+            console.log('🔧 window.APP_BASE_URL:', window.APP_BASE_URL);
+            
             // Display user info
             const avatarImg = document.getElementById('userAvatar');
-            if (user.avatar_url) {
-                avatarImg.src = user.avatar_url;
-                avatarImg.style.display = 'block';
-                // Add error handler in case image fails to load
-                avatarImg.onerror = function() {
+            const avatarFallback = document.getElementById('userAvatarFallback');
+            
+            if (user.avatar_url && user.id) {
+                // Use proxied avatar endpoint to bypass CORS issues
+                // Build the proxy URL using the current location if BASE_URL is not set
+                let proxyAvatarUrl;
+                if (window.APP_BASE_URL) {
+                    const baseUrl = window.APP_BASE_URL.replace(/\/$/, '');
+                    proxyAvatarUrl = `${baseUrl}/avatar/${user.id}`;
+                } else {
+                    // Fallback to relative URL
+                    const pathname = window.location.pathname.endsWith('/') 
+                        ? window.location.pathname.slice(0, -1) 
+                        : window.location.pathname;
+                    proxyAvatarUrl = `${pathname}/avatar/${user.id}`;
+                }
+                
+                console.log(`🖼️ Loading avatar via proxy: ${proxyAvatarUrl}`);
+                
+                // Try to load avatar, but don't block on failure
+                avatarImg.onerror = function(event) {
+                    console.error('❌ Avatar failed to load:', event);
+                    console.error('❌ Failed URL:', proxyAvatarUrl);
                     this.style.display = 'none';
-                    console.warn('Failed to load avatar image');
+                    // Show fallback with initials
+                    const name = user.name || user.login || 'User';
+                    const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+                    avatarFallback.textContent = initials;
+                    avatarFallback.style.display = 'flex';
                 };
+                avatarImg.onload = function() {
+                    console.log('✅ Avatar loaded successfully from:', proxyAvatarUrl);
+                    this.style.display = 'block';
+                    avatarFallback.style.display = 'none';
+                };
+                avatarImg.src = proxyAvatarUrl;
             } else {
+                console.warn('⚠️ No avatar URL or user ID, showing initials');
+                // No avatar URL or ID, show initials
                 avatarImg.style.display = 'none';
+                const name = user.name || user.login || 'User';
+                const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+                avatarFallback.textContent = initials;
+                avatarFallback.style.display = 'flex';
             }
             
             document.getElementById('userName').textContent = user.name || user.login;
