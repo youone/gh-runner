@@ -3,3 +3,10 @@ node_modules
 public/lib/*.js*
 public/lib/*.css*
 public/lib/webfonts
+certs/canna*
+certs/corporate*
+*.tar
+*.gz
+*.tgz
+*.zip
+*.7z

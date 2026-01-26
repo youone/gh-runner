@@ -16,14 +16,15 @@ RUN apt-get update && apt-get install -y \
     g++ \
     ca-certificates \
     && update-ca-certificates \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && curl -fsSL -k https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY package.json package.json
-RUN npm install --only=production && npm cache clean --force
+RUN npm config set strict-ssl false \
+    && npm install --only=production && npm cache clean --force
 
 # Runtime stage - Ubuntu minimal with required dependencies for GitHub Actions runner
 FROM ubuntu:22.04
@@ -58,9 +59,9 @@ RUN apt-get update && apt-get install -y \
     software-properties-common \
     ca-certificates \
     && update-ca-certificates \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && curl -fsSL -k https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
-    && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
+    && curl -fsSL -k https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
     && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list \
     && apt-get update \
     && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin \
@@ -70,9 +71,9 @@ RUN apt-get update && apt-get install -y \
     && useradd -m -s /bin/bash runner || true \
     && echo "runner ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers \
     && usermod -aG docker runner \
-    && wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 \
+    && wget --no-check-certificate -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 \
     && chmod +x /usr/local/bin/yq \
-    && curl -sL "https://github.com/starship/starship/releases/latest/download/starship-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C /usr/local/bin \
+    && curl -sL -k "https://github.com/starship/starship/releases/latest/download/starship-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C /usr/local/bin \
     && chmod +x /usr/local/bin/starship \
     && echo 'eval "$(starship init bash)"' >> /root/.bashrc \
     && echo 'eval "$(starship init bash)"' >> /home/runner/.bashrc \

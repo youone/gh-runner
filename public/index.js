@@ -179,12 +179,23 @@ class RunnerManager {
             
             // Check if authentication is needed
             if (config.needsAuth) {
+                console.warn('⚠️ Authentication required - showing login banner');
                 document.getElementById('authBanner').classList.add('show');
                 // Hide runner management cards
                 document.getElementById('addRunnerCard').style.display = 'none';
                 document.getElementById('runnersCard').style.display = 'none';
+                
+                // Check session status for debugging
+                fetch('debug/session', { credentials: 'include' })
+                    .then(r => r.json())
+                    .then(session => {
+                        console.log('🔍 Session debug info:', session);
+                    })
+                    .catch(err => console.error('Failed to get session debug info:', err));
+                
                 return true; // Return true to indicate auth is needed
             } else {
+                console.log('✅ Already authenticated');
                 document.getElementById('authBanner').classList.remove('show');
                 // Show runner management cards
                 document.getElementById('addRunnerCard').style.display = 'block';
@@ -264,17 +275,28 @@ class RunnerManager {
                 credentials: 'include'
             });
 
+            console.log('📦 Repos response status:', response.status);
+
             if (response.status === 401) {
+                console.warn('⚠️ Not authenticated - showing auth banner');
                 instanceSelect.innerHTML = '<option value="" disabled selected>Login to load repositories</option>';
+                // Show auth banner if session expired
+                document.getElementById('authBanner').classList.add('show');
+                document.getElementById('addRunnerCard').style.display = 'none';
+                document.getElementById('runnersCard').style.display = 'none';
                 return;
             }
 
             if (!response.ok) {
+                const errorText = await response.text();
+                console.error(`❌ Repos request failed: ${response.status} - ${errorText}`);
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
             const data = await response.json();
             const repos = data.repos || [];
+
+            console.log(`✅ Loaded ${repos.length} repositories`);
 
             if (repos.length === 0) {
                 instanceSelect.innerHTML = '<option value="" disabled selected>No repositories available</option>';

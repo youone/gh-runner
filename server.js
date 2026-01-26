@@ -159,8 +159,9 @@ class GitHubRunnerManager {
       return;
     }
 
-    const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
-    console.log(`🔧 Setting up default Octokit with token type: ${DEFAULT_GITHUB_TOKEN.startsWith('ghp_') ? 'PAT' : DEFAULT_GITHUB_TOKEN.startsWith('gho_') ? 'OAuth' : 'Unknown'}`);
+    const baseUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
+    console.log(`🔧 Setting up default Octokit with baseUrl: ${baseUrl}`);
+    console.log(`🔧 Token type: ${DEFAULT_GITHUB_TOKEN.startsWith('ghp_') ? 'PAT' : DEFAULT_GITHUB_TOKEN.startsWith('gho_') ? 'OAuth' : 'Unknown'}`);
     console.log(`🔧 Token preview: ${DEFAULT_GITHUB_TOKEN.substring(0, 10)}...`);
 
     // Configure HTTPS agent to accept self-signed certificates
@@ -170,7 +171,7 @@ class GitHubRunnerManager {
 
     this.octokit = new Octokit({
       auth: DEFAULT_GITHUB_TOKEN,
-      githubUrl,
+      baseUrl,  // Changed from githubUrl to baseUrl
       request: {
         agent: agent
       }
@@ -183,14 +184,16 @@ class GitHubRunnerManager {
   getOctokitForRequest(req) {
     const sessionToken = req.session?.githubToken;
     if (sessionToken) {
-      const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
+      const baseUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
       const agent = new https.Agent({
         rejectUnauthorized: false
       });
 
+      console.log(`🔧 Creating Octokit for session with baseUrl: ${baseUrl}`);
+
       return new Octokit({
         auth: sessionToken,
-        githubUrl,
+        baseUrl,  // Changed from githubUrl to baseUrl
         request: { agent }
       });
     }
@@ -209,14 +212,16 @@ class GitHubRunnerManager {
 
   // Helper to create Octokit from a specific token
   createOctokitFromToken(token) {
-    const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
+    const baseUrl = GITHUB_INSTANCE === 'github.com' ? 'https://api.github.com' : `https://${GITHUB_INSTANCE}/api/v3`;
     const agent = new https.Agent({
       rejectUnauthorized: false
     });
 
+    console.log(`🔧 Creating Octokit with baseUrl: ${baseUrl}`);
+
     return new Octokit({
       auth: token,
-      githubUrl,
+      baseUrl,  // Changed from githubUrl to baseUrl
       request: { agent }
     });
   }
@@ -412,10 +417,14 @@ class GitHubRunnerManager {
   async testGitHubConnectivity() {
     console.log('🔍 Testing GitHub API connectivity...');
     
+    const githubApiUrl = GITHUB_INSTANCE === 'github.com' 
+      ? 'https://api.github.com' 
+      : `https://${GITHUB_INSTANCE}/api/v3`;
+    
     // Then test with our axios instance
     try {
-      console.log('🔧 Testing with configured axios instance...');
-      const axiosResponse = await axiosInstance.get('https://api.github.com');
+      console.log(`🔧 Testing with configured axios instance to ${githubApiUrl}...`);
+      const axiosResponse = await axiosInstance.get(githubApiUrl);
       console.log(`✅ Axios GitHub API test successful! Status: ${axiosResponse.status}`);
     } catch (error) {
       console.log(`❌ Axios GitHub API test failed: ${error.message}`);
@@ -437,6 +446,9 @@ class GitHubRunnerManager {
     try {
       console.log('🔍 Fetching latest GitHub Actions runner version...');
       
+      // Use github.com for runner releases (they're hosted on public GitHub)
+      const runnerReleasesUrl = 'https://api.github.com/repos/actions/runner/releases/latest';
+      
       // Configure axios to accept self-signed certificates
       const axiosConfig = {
         httpsAgent: new https.Agent({
@@ -444,7 +456,8 @@ class GitHubRunnerManager {
         })
       };
       
-      const response = await axios.get('https://api.github.com/repos/actions/runner/releases/latest', axiosConfig);
+      console.log(`🔍 Fetching from: ${runnerReleasesUrl}`);
+      const response = await axios.get(runnerReleasesUrl, axiosConfig);
       const latestRelease = response.data;
       const version = latestRelease.tag_name; // e.g., "v2.331.0"
       console.log(`📦 Latest runner version: ${version}`);
@@ -715,18 +728,28 @@ class GitHubRunnerManager {
   }
 
   async getRepos(req, res) {
+    console.log(`📦 getRepos - Session ID: ${req.sessionID}`);
+    console.log(`📦 getRepos - Has session: ${!!req.session}`);
+    console.log(`📦 getRepos - Has githubToken in session: ${!!req.session?.githubToken}`);
+    console.log(`📦 getRepos - isAuthenticated: ${this.isAuthenticated(req)}`);
+    
     if (!this.isAuthenticated(req)) {
+      console.warn(`⚠️ getRepos - Authentication required`);
       return res.status(401).json({ error: 'Authentication required' });
     }
 
     try {
       const octokit = this.getOctokitForRequest(req);
+      console.log(`📦 getRepos - Fetching repositories...`);
+      
       const repos = await octokit.paginate(octokit.repos.listForAuthenticatedUser, {
         affiliation: 'owner,collaborator,organization_member',
         visibility: 'all',
         per_page: 100,
         sort: 'pushed'
       });
+
+      console.log(`📦 getRepos - Found ${repos.length} repositories`);
 
       const simplified = repos.map(repo => ({
         id: repo.id,
@@ -738,8 +761,11 @@ class GitHubRunnerManager {
 
       res.json({ repos: simplified });
     } catch (error) {
-      console.error('Failed to list repositories:', error.message);
-      res.status(500).json({ error: 'Failed to list repositories' });
+      console.error('❌ Failed to list repositories:', error.message);
+      if (error.status) {
+        console.error('❌ GitHub API status:', error.status);
+      }
+      res.status(500).json({ error: 'Failed to list repositories', details: error.message });
     }
   }
 
@@ -776,6 +802,8 @@ class GitHubRunnerManager {
     console.log(`🔐 Request URL: ${req.protocol}://${req.get('host')}${req.originalUrl}`);
     console.log(`🔐 Request Headers Host: ${req.get('host')}`);
     console.log(`🔐 Request X-Forwarded-Proto: ${req.get('x-forwarded-proto') || 'NOT SET'}`);
+    console.log(`🔐 Request X-Forwarded-Host: ${req.get('x-forwarded-host') || 'NOT SET'}`);
+    console.log(`🔐 Session ID before redirect: ${req.sessionID}`);
     res.redirect(authUrl);
   }
 
@@ -786,6 +814,8 @@ class GitHubRunnerManager {
     console.log(`🔐 authGitHubCallback - BASE_URL from env: "${BASE_URL}"`);
     console.log(`🔐 authGitHubCallback - process.env.BASE_URL: "${process.env.BASE_URL}"`);
     console.log(`🔐 authGitHubCallback - computed homeUrl: "${BASE_URL}"`);
+    console.log(`🔐 authGitHubCallback - Session ID: ${req.sessionID}`);
+    console.log(`🔐 authGitHubCallback - Has session: ${!!req.session}`);
 
     if (error) {
       console.error(`❌ OAuth error: ${error}`);
@@ -793,6 +823,7 @@ class GitHubRunnerManager {
     }
 
     if (!code) {
+      console.error(`❌ No authorization code received`);
       return res.send(`<html><body><h1>No Authorization Code</h1><p><a href="${BASE_URL}">Return to home</a></p></body></html>`); //BASE_URL usage
     }
 
@@ -804,6 +835,9 @@ class GitHubRunnerManager {
       });
 
       console.log('🔑 Exchanging authorization code for access token...');
+      console.log(`🔑 GitHub URL: ${githubUrl}`);
+      console.log(`🔑 Client ID: ${GITHUB_OAUTH_CLIENT_ID}`);
+      
       const tokenResponse = await axios.post(
         `${githubUrl}/login/oauth/access_token`,
         {
@@ -820,11 +854,35 @@ class GitHubRunnerManager {
         }
       );
 
+      console.log(`🔑 Token response status: ${tokenResponse.status}`);
+      console.log(`🔑 Token response data keys: ${Object.keys(tokenResponse.data).join(', ')}`);
+
+      if (tokenResponse.data.error) {
+        console.error(`❌ GitHub OAuth error: ${tokenResponse.data.error}`);
+        console.error(`❌ Error description: ${tokenResponse.data.error_description || 'N/A'}`);
+        throw new Error(`GitHub OAuth error: ${tokenResponse.data.error} - ${tokenResponse.data.error_description || 'No description'}`);
+      }
+
       if (tokenResponse.data.access_token) {
         console.log('✅ Authorization successful!');
+        console.log(`✅ Token type: ${tokenResponse.data.access_token.substring(0, 4)}...`);
         
         // Store the token in session (not globally!)
         req.session.githubToken = tokenResponse.data.access_token;
+        
+        // Force session save before redirect
+        await new Promise((resolve, reject) => {
+          req.session.save((err) => {
+            if (err) {
+              console.error('❌ Session save error:', err);
+              reject(err);
+            } else {
+              console.log('✅ Session saved successfully');
+              console.log(`✅ Session ID after save: ${req.sessionID}`);
+              resolve();
+            }
+          });
+        });
         
         console.log('✅ Token stored in user session');
         
@@ -837,6 +895,10 @@ class GitHubRunnerManager {
       }
     } catch (error) {
       console.error('❌ Token exchange failed:', error.message);
+      if (error.response) {
+        console.error('❌ Error response status:', error.response.status);
+        console.error('❌ Error response data:', error.response.data);
+      }
       console.log(`🔐 ERROR HANDLER - BASE_URL: "${BASE_URL}"`);
       console.log(`🔐 ERROR HANDLER - process.env.BASE_URL: "${process.env.BASE_URL}"`);
       console.log(`🔐 ERROR HANDLER - computed homeUrl: "${BASE_URL}"`);
@@ -912,6 +974,9 @@ class GitHubRunnerManager {
   setupAPI() {
     this.app = express();
     
+    // Trust proxy - important for reverse proxy setups
+    this.app.set('trust proxy', 1);
+    
     // Parse BASE_URL to extract the path component for mounting
     let basePath = '';
     try {
@@ -935,16 +1000,24 @@ class GitHubRunnerManager {
     
     // Session middleware with secure configuration
     const cookiePath = basePath || '/';
+    console.log(`🍪 Session cookie path: ${cookiePath}`);
+    console.log(`🍪 BASE_URL: ${BASE_URL}`);
+    
+    // Determine if we're using HTTPS based on BASE_URL
+    const isHttps = BASE_URL && BASE_URL.startsWith('https://');
+    console.log(`🍪 Using HTTPS: ${isHttps}`);
+    
     this.app.use(session({
       secret: process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'),
       resave: false,
       saveUninitialized: false,
+      proxy: true, // Trust the reverse proxy
       cookie: {
         path: cookiePath,
-        secure: false, // Set to false since we're behind a reverse proxy
+        secure: isHttps, // Must be true for HTTPS with sameSite: 'none'
         httpOnly: true,
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
-        sameSite: 'lax' // Allow cookies in same-site contexts
+        sameSite: isHttps ? 'none' : 'lax' // Use 'none' for HTTPS, 'lax' for HTTP
       }
     }));
     
@@ -958,6 +1031,18 @@ class GitHubRunnerManager {
 
     // Health check endpoint
     router.get('/health', this.health.bind(this));
+
+    // Session debug endpoint (remove in production)
+    router.get('/debug/session', (req, res) => {
+      res.json({
+        sessionID: req.sessionID,
+        hasSession: !!req.session,
+        hasGithubToken: !!req.session?.githubToken,
+        tokenPreview: req.session?.githubToken ? req.session.githubToken.substring(0, 10) + '...' : null,
+        cookiePath: req.session?.cookie?.path,
+        isAuthenticated: this.isAuthenticated(req)
+      });
+    });
 
     // Get config endpoint
     router.get('/config', this.getConfig.bind(this));
