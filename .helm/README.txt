@@ -1,3 +1,16 @@
+CREATE SECRET
+=============
+
+kubectl create namespace github-runner
+kubectl create secret generic github-runner-secrets \
+  -n github-runner \
+  --from-env-file=../.env
+
+REMOVE SECRET
+=============
+
+kubectl delete secret github-runner-secrets -n github-runner
+
 INSTALL WITH HELM
 ==================
 
@@ -16,7 +29,7 @@ UNINSTALL WITH HELM
 
 helm uninstall github-runner
 
-DEPLOY WITH ARGOCD
+DEPLOY ARGOCD APPLICATION
 ==================
 
 kubectl apply -f .helm/argocd/application.yaml
