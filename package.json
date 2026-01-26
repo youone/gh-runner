@@ -24,10 +24,10 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "html-webpack-plugin": "^5.6.6",
     "nodemon": "^3.1.11",
     "webpack": "^5.104.1",
     "webpack-cli": "^6.0.1",
-    "webpack-dev-server": "^5.2.3",
-    "webpack-html-plugin": "^0.1.1"
+    "webpack-dev-server": "^5.2.3"
   }
 }

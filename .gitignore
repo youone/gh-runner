@@ -5,6 +5,8 @@ public/lib/*.css*
 public/lib/webfonts
 certs/canna*
 certs/corporate*
+certs/issuing*
+certs/root*
 *.tar
 *.gz
 *.tgz

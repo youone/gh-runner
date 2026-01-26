@@ -1,0 +1,41 @@
+{
+  "name": "Runner Swarm Dev Container",
+  "image": "tamfrost/gh-runner:dev",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.vscode-json",
+        "ms-nodeazure.vscode-docker",
+        "ms-vscode.vscode-typescript-next"
+      ]
+    }
+  },
+  "forwardPorts": [3000, 443, 8888],
+  "workspaceFolder": "/workspace",
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+    "source=${localWorkspaceFolder}/.env,target=/workspace/.env,type=bind,consistency=cached",
+    // Comment out docker.sock mount when using Docker-in-Docker
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh,target=/root/.ssh,type=bind,consistency=cached",
+    // Persistent Docker data for Docker-in-Docker
+    "source=gh-runner-docker-data,target=/var/lib/docker,type=volume"
+  ],
+  "containerEnv": {
+    "USE_DOCKER_IN_DOCKER": "false"
+  },
+  // "postCreateCommand": "npm install && dev-setup",
+  // "postStartCommand": "",
+  "runArgs": [
+    "--privileged",
+    "--env-file",
+    "${localWorkspaceFolder}/.env",
+    "--cgroupns=host",
+    "--mount",
+    "type=bind,source=/sys/fs/cgroup,target=/sys/fs/cgroup",
+    "--tmpfs",
+    "/run",
+    "--tmpfs",
+    "/run/lock"
+  ]
+}

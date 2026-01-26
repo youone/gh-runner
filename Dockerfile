@@ -1,10 +1,6 @@
 # Multi-stage build for minimal image size
 FROM ubuntu:22.04 AS deps
 
-# Set proxy environment variables if provided
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
-ENV NO_PROXY=${NO_PROXY}
 COPY certs/ /usr/local/share/ca-certificates/
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
@@ -22,17 +18,28 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+
+# Download Node.js headers and lib for offline native module compilation
+RUN NODE_VERSION=$(node -v | cut -d'v' -f2) \
+    && mkdir -p /usr/local/node-headers \
+    && cd /usr/local/node-headers \
+    && curl -k -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-headers.tar.gz" -o headers.tar.gz \
+    && tar -xzf headers.tar.gz \
+    && mv node-v${NODE_VERSION}/* . \
+    && rm -rf node-v${NODE_VERSION} headers.tar.gz \
+    && if [ "$(uname -m)" = "x86_64" ]; then \
+        curl -k -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/win-x64/node.lib" -o /usr/local/node-headers/node.lib || true; \
+       fi \
+    && echo "Node headers installed in /usr/local/node-headers"
+
 COPY package.json package.json
 RUN npm config set strict-ssl false \
-    && npm install --only=production && npm cache clean --force
+    && npm install --only=production --nodedir=/usr/local/node-headers \
+    && npm cache clean --force
 
 # Runtime stage - Ubuntu minimal with required dependencies for GitHub Actions runner
 FROM ubuntu:22.04
 
-# Set proxy environment variables if provided
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
-ENV NO_PROXY=${NO_PROXY}
 COPY certs/*.crt /usr/local/share/ca-certificates/
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
@@ -43,6 +50,7 @@ RUN apt-get update && apt-get install -y \
     git \
     tar \
     jq \
+    vim \
     gh \
     gzip \
     zip \
@@ -94,6 +102,7 @@ RUN chmod +x /entrypoint.sh \
 # Copy application
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /usr/local/node-headers /usr/local/node-headers
 COPY server.js .
 COPY githubRunner.js .
 COPY package.json package.json
