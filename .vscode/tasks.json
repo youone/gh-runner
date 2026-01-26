@@ -1,0 +1,65 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Nodemon",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Check connectivity",
+      "type": "npm",
+      "script": "connect",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Clean",
+      "type": "process",
+      "command": "${workspaceFolder}\\remove-stack.bat",
+      "problemMatcher": []
+    },
+    {
+      "label": "Encrypt/Decrypt Env File",
+      "type": "shell",
+      "command": "${workspaceFolder}/bin/setenv",
+      "args": [
+        "${input:operation}",
+        "${input:envFile}"
+      ],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "operation",
+      "description": "Select operation",
+      "type": "pickString",
+      "options": [
+        {
+          "label": "encrypt",
+          "value": "-e"
+        },
+        {
+          "label": "decrypt",
+          "value": "-d"
+        }
+      ],
+      "default": "-e"
+    },
+    {
+      "id": "envFile",
+      "description": "Select environment file",
+      "type": "pickString",
+      "options": [
+        "env-h-dspdf",
+        "env-h-localhost",
+        "env-w-dspdf",
+        "env-w-localhost"
+      ],
+      "default": "env-h-localhost"
+    }
+  ]
+}

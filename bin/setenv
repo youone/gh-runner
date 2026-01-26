@@ -39,21 +39,39 @@ function decryptFile(inputFile, outputFile, key) {
 async function main() {
   const args = process.argv.slice(2);
   
-  if (args.length < 1) {
-    console.error('Usage: env-encrypt <encrypt|decrypt> [filename]');
+  let operation = null;
+  let filename = null;
+  
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-e') {
+      operation = 'encrypt';
+    } else if (args[i] === '-d') {
+      operation = 'decrypt';
+    } else {
+      filename = args[i];
+    }
+  }
+  
+  if (!operation) {
+    console.error('Usage: env [-e|-d] <filename>');
+    console.error('  -e: encrypt file from envs/ folder to .env');
+    console.error('  -d: decrypt .env to envs/ folder');
     process.exit(1);
   }
   
-  const operation = args[0].toLowerCase();
-  const filename = args[1] || 'env';
-  
-  if (operation !== 'encrypt' && operation !== 'decrypt') {
-    console.error('First argument must be "encrypt" or "decrypt"');
+  if (!filename) {
+    console.error('Error: filename required');
+    console.error('Usage: env [-e|-d] <filename>');
     process.exit(1);
   }
   
+  const envsDir = path.join(__dirname, '..', 'envs');
   const envFile = path.join(process.cwd(), '.env');
-  const encryptedFile = path.join(process.cwd(), filename);
+  const encryptedFile = path.join(envsDir, filename);
+  
+  if (!fs.existsSync(envsDir)) {
+    fs.mkdirSync(envsDir, { recursive: true });
+  }
   
   if (operation === 'encrypt') {
     if (!fs.existsSync(envFile)) {
@@ -62,7 +80,7 @@ async function main() {
     }
   } else {
     if (!fs.existsSync(encryptedFile)) {
-      console.error(`${filename} file not found in current directory`);
+      console.error(`${filename} file not found in envs/ directory`);
       process.exit(1);
     }
   }
@@ -95,12 +113,12 @@ async function main() {
       if (operation === 'encrypt') {
         success = encryptFile(envFile, encryptedFile, password.trim());
         if (success) {
-          console.log(`Successfully encrypted .env file to ${filename}`);
+          console.log(`Successfully encrypted .env file to envs/${filename}`);
         }
       } else {
         success = decryptFile(encryptedFile, envFile, password.trim());
         if (success) {
-          console.log(`Successfully decrypted ${filename} file to .env`);
+          console.log(`Successfully decrypted envs/${filename} file to .env`);
         }
       }
       

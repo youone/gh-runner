@@ -1,5 +1,5 @@
 {
-  "name": "Runner Swarm Dev Container",
+  "name": "GH Runner Home",
   "image": "tamfrost/gh-runner",
   "customizations": {
     "vscode": {
