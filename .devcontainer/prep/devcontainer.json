@@ -1,5 +1,5 @@
 {
-  "name": "GH Runner Home",
+  "name": "gh-runner Prep Dev Container",
   "image": "tamfrost/gh-runner",
   "customizations": {
     "vscode": {
@@ -24,8 +24,8 @@
   "containerEnv": {
     "USE_DOCKER_IN_DOCKER": "true"
   },
-  "postCreateCommand": "npm install && dev-setup",
-  "postStartCommand": "",
+  // "postCreateCommand": "dev-setup",
+  // "postStartCommand": "",
   "runArgs": [
     "--privileged",
     "--env-file",

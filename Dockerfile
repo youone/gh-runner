@@ -92,12 +92,18 @@ RUN apt-get update && apt-get install -y \
 COPY scripts/entrypoint.sh /entrypoint.sh
 COPY scripts/dev-setup.sh /usr/local/bin/dev-setup
 COPY scripts/k8s-setup.sh /usr/local/bin/k8s-setup
+COPY scripts/start-docker.sh /usr/local/bin/start-docker
+COPY scripts/unset-proxy.sh /usr/local/bin/unset-proxy
 RUN chmod +x /entrypoint.sh \
     && chmod +x /usr/local/bin/dev-setup \
     && chmod +x /usr/local/bin/k8s-setup \
+    && chmod +x /usr/local/bin/start-docker \
+    && chmod +x /usr/local/bin/unset-proxy \
     && sed -i 's/\r$//' /entrypoint.sh \
     && sed -i 's/\r$//' /usr/local/bin/dev-setup \
-    && sed -i 's/\r$//' /usr/local/bin/k8s-setup
+    && sed -i 's/\r$//' /usr/local/bin/k8s-setup \
+    && sed -i 's/\r$//' /usr/local/bin/start-docker \
+    && sed -i 's/\r$//' /usr/local/bin/unset-proxy
     
 # Copy application
 WORKDIR /app

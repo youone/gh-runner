@@ -623,7 +623,40 @@ class GitHubRunnerManager {
 
     this.wss.on('connection', (ws, req) => {
       const urlPath = req.url;
-      console.log('🔌 WebSocket connection to:', urlPath);
+      
+      // Extract session ID from cookies
+      let sessionId = 'unknown';
+      const cookies = req.headers.cookie || '';
+      const sessionMatch = cookies.match(/connect\.sid=([^;]+)/);
+      if (sessionMatch && sessionMatch[1]) {
+        // Extract the session ID (remove the "s:" prefix and signature if present)
+        const sessionCookie = sessionMatch[1];
+        sessionId = decodeURIComponent(sessionCookie.split('.')[0]); // Get the first part before signature
+        if (sessionId.startsWith('s:')) {
+          sessionId = sessionId.substring(2); // Remove "s:" prefix
+        }
+      }
+      
+      console.log('🔌 WebSocket connection to:', urlPath, '- Session:', sessionId);
+
+      // Create session log directory and file
+      const logsDir = `/home/runner/logs`;
+      const sessionLogsDir = path.join(logsDir, sessionId);
+      const clientLogFile = path.join(sessionLogsDir, 'client.log');
+      
+      try {
+        // Create logs directory if it doesn't exist
+        if (!fs.existsSync(logsDir)) {
+          fs.mkdirSync(logsDir, { recursive: true });
+        }
+        // Create session-specific directory
+        if (!fs.existsSync(sessionLogsDir)) {
+          fs.mkdirSync(sessionLogsDir, { recursive: true });
+        }
+        console.log(`📁 Created session log directory: ${sessionLogsDir}`);
+      } catch (error) {
+        console.error(`❌ Failed to create log directory: ${error.message}`);
+      }
 
       // Check if this is a terminal connection
       if (urlPath === '/terminal' || urlPath.endsWith('/terminal')) {
@@ -634,6 +667,29 @@ class GitHubRunnerManager {
       // Regular log streaming connection
       console.log('🔌 WebSocket client connected for logs');
       this.wsClients.add(ws);
+
+      ws.on('message', (message) => {
+        try {
+          const data = JSON.parse(message);
+          
+          // Handle client logs
+          if (data.type === 'client-log') {
+            const timestamp = new Date().toISOString();
+            const logLevel = data.level || 'log';
+            const logMessage = `[${timestamp}] [${logLevel.toUpperCase()}] ${data.message}\n`;
+            
+            // Write to client log file
+            fs.appendFileSync(clientLogFile, logMessage);
+            
+            // Output to server stdout with [CLIENT] prefix in light blue
+            const lightBlue = '\x1b[94m';
+            const reset = '\x1b[0m';
+            console.log(`${lightBlue}[CLIENT]${reset} ${logMessage.trim()}`);
+          }
+        } catch (error) {
+          console.error('Error processing WebSocket message:', error.message);
+        }
+      });
 
       ws.on('close', () => {
         console.log('🔌 WebSocket client disconnected');
@@ -667,6 +723,11 @@ class GitHubRunnerManager {
       const message = args.map(arg =>
         typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
       ).join(' ');
+
+      // Filter out client log lines to avoid echo back
+      if (message.includes('\x1b[94m[CLIENT]\x1b[0m')) {
+        return;
+      }
 
       const payload = JSON.stringify({
         type: 'log',
@@ -710,6 +771,47 @@ class GitHubRunnerManager {
       needsAuth: !isAuthenticated,
       hasOAuthConfig: !!(GITHUB_OAUTH_CLIENT_ID && GITHUB_OAUTH_CLIENT_SECRET)
     });
+  }
+
+  getBuildInfo(req, res) {
+    try {
+      // Get latest git commit hash
+      let commitHash = 'unknown';
+      let commitDate = 'unknown';
+      try {
+        const { execSync } = require('child_process');
+        commitHash = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim().substring(0, 8);
+        commitDate = execSync('git log -1 --format=%ai', { cwd: __dirname }).toString().trim();
+      } catch (error) {
+        console.warn('⚠️ Failed to get git info:', error.message);
+      }
+
+      // Get file modification times
+      const getFileMtime = (filePath) => {
+        try {
+          const stats = fs.statSync(filePath);
+          return new Date(stats.mtime).toISOString();
+        } catch (error) {
+          return 'unknown';
+        }
+      };
+
+      const buildInfo = {
+        commitHash,
+        commitDate,
+        files: {
+          'server.js': getFileMtime(path.join(__dirname, 'server.js')),
+          'index.js': getFileMtime(path.join(__dirname, 'public/index.js')),
+          'index.html': getFileMtime(path.join(__dirname, 'public/index.html'))
+        },
+        buildTime: new Date().toISOString()
+      };
+
+      res.json(buildInfo);
+    } catch (error) {
+      console.error('Failed to get build info:', error.message);
+      res.status(500).json({ error: 'Failed to get build info' });
+    }
   }
 
   async getUser(req, res) {
@@ -1111,6 +1213,9 @@ class GitHubRunnerManager {
 
     // Get config endpoint
     router.get('/config', this.getConfig.bind(this));
+
+    // Get build info endpoint
+    router.get('/buildinfo', this.getBuildInfo.bind(this));
 
     // User info endpoint
     router.get('/user', this.getUser.bind(this));

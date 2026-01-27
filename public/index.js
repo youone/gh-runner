@@ -11,6 +11,44 @@ class RunnerManager {
         this.initWebSocket();
     }
 
+    setupConsoleLogging() {
+        // Override console.log to send logs to server
+        const originalLog = console.log;
+        const originalError = console.error;
+        const originalWarn = console.warn;
+        const ws = this.ws;
+
+        const sendLog = (level, args) => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const message = args.map(arg =>
+                    typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
+                ).join(' ');
+
+                ws.send(JSON.stringify({
+                    type: 'client-log',
+                    level: level,
+                    message: message,
+                    timestamp: new Date().toISOString()
+                }));
+            }
+        };
+
+        console.log = function (...args) {
+            originalLog.apply(console, args);
+            sendLog('log', args);
+        };
+
+        console.error = function (...args) {
+            originalError.apply(console, args);
+            sendLog('error', args);
+        };
+
+        console.warn = function (...args) {
+            originalWarn.apply(console, args);
+            sendLog('warn', args);
+        };
+    }
+
     initWebSocket() {
         // Build WebSocket URL using current location
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -46,6 +84,9 @@ class RunnerManager {
             statusIndicator.style.color = '#2da44e';
             // Clear any existing content and show connected message
             logsList.innerHTML = '<p style="color: #2da44e;">✅ Connected to WebSocket server</p>';
+            
+            // Now that WebSocket is open, intercept console.log
+            this.setupConsoleLogging();
         };
 
         this.ws.onmessage = (event) => {
@@ -55,7 +96,7 @@ class RunnerManager {
                 const logEntry = document.createElement('div');
                 logEntry.style.marginBottom = '4px';
                 
-                const timestamp = new Date(data.timestamp).toLocaleTimeString();
+                const timestamp = new Date(data.timestamp).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 logEntry.innerHTML = `<span style="color: #888;">[${timestamp}]</span> ${data.message}`;
                 
                 logsList.appendChild(logEntry);
@@ -148,6 +189,9 @@ class RunnerManager {
         // Load config
         const needsAuth = await this.loadConfig();
         
+        // Load build info
+        this.loadBuildInfo();
+        
         // Only load user info and repos if authenticated
         if (!needsAuth) {
             await this.loadUserInfo();
@@ -155,6 +199,41 @@ class RunnerManager {
             await this.loadRunners();
             // Trigger automatic scan after page load
             this.fetchAllRunnersAcrossRepos();
+        }
+    }
+
+    async loadBuildInfo() {
+        try {
+            const response = await fetch('buildinfo', {
+                credentials: 'include'
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            
+            const buildInfo = await response.json();
+            const buildInfoDiv = document.getElementById('buildInfo');
+            
+            const commitHashStr = buildInfo.commitHash ? `Commit: <code>${buildInfo.commitHash}</code>` : '';
+            const commitDateStr = buildInfo.commitDate && buildInfo.commitDate !== 'unknown' ? ` (${new Date(buildInfo.commitDate).toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })})` : '';
+            
+            let filesInfo = '';
+            if (buildInfo.files) {
+                filesInfo = Object.entries(buildInfo.files)
+                    .map(([file, mtime]) => {
+                        const date = mtime && mtime !== 'unknown' ? new Date(mtime).toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'unknown';
+                        return `${file}: ${date}`;
+                    })
+                    .join(' | ');
+            }
+            
+            buildInfoDiv.innerHTML = `
+                <div>${commitHashStr}${commitDateStr}</div>
+                <div style="margin-top: 5px; font-size: 11px;">${filesInfo}</div>
+            `;
+        } catch (error) {
+            console.error('Failed to load build info:', error);
+            document.getElementById('buildInfo').textContent = 'Build info unavailable';
         }
     }
 
@@ -581,7 +660,7 @@ class RunnerManager {
                     </div>
                     <div class="runner-details">
                         Labels: ${runner.labels || 'N/A'} | 
-                        Started: ${runner.startTime ? new Date(runner.startTime).toLocaleString() : 'N/A'}
+                        Started: ${runner.startTime ? new Date(runner.startTime).toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'N/A'}
                         ${runner.pid ? ` | PID: ${runner.pid}` : ''}
                     </div>
                 </div>

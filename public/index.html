@@ -440,7 +440,7 @@
         <div id="authBanner" class="auth-banner">
             <h3>🔐 Authentication Required</h3>
             <p>Please login with GitHub to manage runners.</p>
-            <button class="login-button" onclick="(function(){ const url = (window.APP_BASE_URL ? window.APP_BASE_URL.replace(/\/$/, '') : '') + '/auth/github'; console.log('LLLLLLLLLLLLLLLLLLLLLLLL Login button clicked'); console.log('LLLLLLLLLLLLLLLLLLLLLLLL window.APP_BASE_URL:', window.APP_BASE_URL); console.log('LLLLLLLLLLLLLLLLLLLLLLLL Navigating to:', url); window.location.href = url; })()">Login with GitHub</button>
+            <button class="login-button" onclick="(function(){ const url = (window.APP_BASE_URL ? window.APP_BASE_URL.replace(/\/$/, '') : '') + '/auth/github'; console.log('Login button clicked'); console.log('window.APP_BASE_URL:', window.APP_BASE_URL); console.log('Navigating to:', url); window.location.href = url; })()">Login with GitHub</button>
         </div>
         
         <div id="message"></div>
@@ -491,6 +491,10 @@
             <div id="terminalTab" class="tab-content">
                 <div id="terminal" style="height: 550px; background: #000; border-radius: 4px; border-left: 5px solid black;"></div>
             </div>
+        </div>
+
+        <div style="text-align: center; color: #666; font-size: 12px; margin-top: 20px; padding: 10px; border-top: 1px solid #d1d9e0;">
+            <div id="buildInfo">Loading build info...</div>
         </div>
     </div>
 

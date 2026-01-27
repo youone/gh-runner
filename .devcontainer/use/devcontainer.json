@@ -1,5 +1,5 @@
 {
-  "name": "GH Runner Work",
+  "name": "gh-runner Dev Container",
   "image": "tamfrost/gh-runner:dev",
   "customizations": {
     "vscode": {
