@@ -132,12 +132,17 @@ RUN chown -R runner:runner /app \
     && mkdir -p /home/runner/runners \
     && chown -R runner:runner /home/runner/runners \
     && mkdir -p /var/lib/docker \
-    && chmod 755 /var/lib/docker
+    && chmod 755 /var/lib/docker \
+    && mkdir -p /home/runner/logs \
+    && chown -R runner:runner /home/runner/logs
 
 # Configure git safe.directory for runner user
 USER runner
 RUN git config --global --add safe.directory /workspace
 USER root
+
+# Ensure docker socket permissions for runner user (will be adjusted at runtime)
+RUN chmod 666 /var/run/docker.sock 2>/dev/null || true
 
 # Configure history search in .inputrc for root and runner users
 RUN echo '# Enable history search with up/down arrow keys' > /root/.inputrc \
