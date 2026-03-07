@@ -5,17 +5,14 @@ services:
       dockerfile: Dockerfile
     container_name: gh-runner-service
     ports:
-      - "3000:3000"  
+      - "3000:3000"
+    # Load .env file - these values take precedence in the container
+    env_file:
+      - .env
     environment:
+      # Shell variables won't override .env file values loaded above
       - RUNNER_TAG=${RUNNER_TAG:-ghr}
       - GITHUB_INSTANCE=${GITHUB_INSTANCE:-github.com}
-      - GITHUB_TF_OAUTH2_CLIENT_ID=${GITHUB_TF_OAUTH2_CLIENT_ID}
-      - GITHUB_TF_OAUTH2_CLIENT_SECRET=${GITHUB_TF_OAUTH2_CLIENT_SECRET}
-      - BASE_URL=${BASE_URL}
-      - SESSION_SECRET=${SESSION_SECRET}
-      # Set USE_DOCKER_IN_DOCKER=true to run Docker daemon inside container
-      # Otherwise, mount the host Docker socket (default)
-      - USE_DOCKER_IN_DOCKER=${USE_DOCKER_IN_DOCKER:-false}
     privileged: true
     volumes:
       # Comment out this line if using USE_DOCKER_IN_DOCKER=true
