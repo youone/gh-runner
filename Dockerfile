@@ -111,6 +111,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /usr/local/node-headers /usr/local/node-headers
 COPY server.js .
 COPY githubRunner.js .
+COPY githubAppAuth.js .
 COPY package.json package.json
 COPY public ./public
 COPY fetch-all-runners-worker.js .

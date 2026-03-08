@@ -14,6 +14,7 @@ const pty = require('node-pty');
 const https = require('https');
 const session = require('express-session');
 const e = require('express');
+const GitHubAppAuth = require('./githubAppAuth.js');
 
 const execAsync = promisify(exec);
 
@@ -28,11 +29,25 @@ const GITHUB_OAUTH_CLIENT_ID = process.env.GITHUB_TF_OAUTH2_CLIENT_ID;
 const GITHUB_OAUTH_CLIENT_SECRET = process.env.GITHUB_TF_OAUTH2_CLIENT_SECRET;
 let BASE_URL = process.env.BASE_URL;
 
+// Initialize GitHub App Auth
+const githubAppAuth = new GitHubAppAuth();
+const USE_GITHUB_APP = githubAppAuth.isConfigured();
+
 console.log('🚀 Starting GitHub Runner Manager...');
 console.log(`📋 Configuration:`);
 console.log(`   BASE_URL: ${BASE_URL || 'NOT SET'}`);
 console.log(`   GITHUB_INSTANCE: ${GITHUB_INSTANCE}`);
 console.log(`   API_PORT: ${API_PORT}`);
+if (USE_GITHUB_APP) {
+  console.log(`   ✅ GitHub App authentication configured`);
+  console.log(`      App ID: ${process.env.GITHUB_APP_ID}`);
+  console.log(`      Client ID: ${process.env.GITHUB_APP_CLIENT_ID}`);
+} else if (GITHUB_OAUTH_CLIENT_ID && GITHUB_OAUTH_CLIENT_SECRET) {
+  console.log(`   ✅ OAuth App authentication configured`);
+  console.log(`      Client ID: ${GITHUB_OAUTH_CLIENT_ID}`);
+} else {
+  console.log(`   ⚠️  No authentication configured`);
+}
 console.log('');
 
 class GitHubRunner {
@@ -949,8 +964,13 @@ class GitHubRunnerManager {
   }
 
   authGitHub(req, res) {
-    if (!GITHUB_OAUTH_CLIENT_ID || !GITHUB_OAUTH_CLIENT_SECRET) {
-      return res.status(400).send('OAuth2 credentials not configured');
+    // Determine which authentication method to use
+    const clientId = USE_GITHUB_APP ? githubAppAuth.clientId : GITHUB_OAUTH_CLIENT_ID;
+    const clientSecret = USE_GITHUB_APP ? githubAppAuth.clientSecret : GITHUB_OAUTH_CLIENT_SECRET;
+    const authMethod = USE_GITHUB_APP ? 'GitHub App' : 'OAuth App';
+    
+    if (!clientId || !clientSecret) {
+      return res.status(400).send('Authentication credentials not configured');
     }
 
     const githubUrl = GITHUB_INSTANCE === 'github.com' ? 'https://github.com' : `https://${GITHUB_INSTANCE}`;
@@ -960,9 +980,9 @@ class GitHubRunnerManager {
     // BASE_URL includes protocol, host, and path (e.g., http://192.168.1.29/github/)
     redirectUri = `${BASE_URL}/auth/github/callback`; //BASE_URL usage
 
-    const authUrl = `${githubUrl}/login/oauth/authorize?client_id=${GITHUB_OAUTH_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=repo%20workflow`;
+    const authUrl = `${githubUrl}/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=repo%20workflow`;
 
-    console.log(`🔐 Starting OAuth flow`);
+    console.log(`🔐 Starting ${authMethod} OAuth flow`);
     console.log(`🔐 BASE_URL: ${BASE_URL || 'NOT SET'}`);
     console.log(`🔐 Callback URI: ${redirectUri}`);
     console.log(`🔐 GitHub OAuth URL: ${authUrl}`);
@@ -1003,39 +1023,47 @@ class GitHubRunnerManager {
 
       console.log('🔑 Exchanging authorization code for access token...');
       console.log(`🔑 GitHub URL: ${githubUrl}`);
-      console.log(`🔑 Client ID: ${GITHUB_OAUTH_CLIENT_ID}`);
+      console.log(`🔑 Using: ${USE_GITHUB_APP ? 'GitHub App' : 'OAuth App'}`);
       
-      const tokenResponse = await axios.post(
-        `${githubUrl}/login/oauth/access_token`,
-        {
-          client_id: GITHUB_OAUTH_CLIENT_ID,
-          client_secret: GITHUB_OAUTH_CLIENT_SECRET,
-          code: code
-        },
-        {
-          headers: {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
+      let tokenData;
+      
+      if (USE_GITHUB_APP) {
+        // Use GitHub App authentication
+        tokenData = await githubAppAuth.exchangeCodeForToken(code);
+      } else {
+        // Use OAuth App authentication
+        const tokenResponse = await axios.post(
+          `${githubUrl}/login/oauth/access_token`,
+          {
+            client_id: GITHUB_OAUTH_CLIENT_ID,
+            client_secret: GITHUB_OAUTH_CLIENT_SECRET,
+            code: code
           },
-          httpsAgent: agent
+          {
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            },
+            httpsAgent: agent
+          }
+        );
+        
+        if (tokenResponse.data.error) {
+          throw new Error(`GitHub OAuth error: ${tokenResponse.data.error} - ${tokenResponse.data.error_description || 'No description'}`);
         }
-      );
-
-      console.log(`🔑 Token response status: ${tokenResponse.status}`);
-      console.log(`🔑 Token response data keys: ${Object.keys(tokenResponse.data).join(', ')}`);
-
-      if (tokenResponse.data.error) {
-        console.error(`❌ GitHub OAuth error: ${tokenResponse.data.error}`);
-        console.error(`❌ Error description: ${tokenResponse.data.error_description || 'N/A'}`);
-        throw new Error(`GitHub OAuth error: ${tokenResponse.data.error} - ${tokenResponse.data.error_description || 'No description'}`);
+        
+        tokenData = tokenResponse.data;
       }
 
-      if (tokenResponse.data.access_token) {
+      console.log(`🔑 Token response keys: ${Object.keys(tokenData).join(', ')}`);
+
+      if (tokenData.access_token) {
         console.log('✅ Authorization successful!');
-        console.log(`✅ Token type: ${tokenResponse.data.access_token.substring(0, 4)}...`);
+        console.log(`✅ Token type: ${tokenData.access_token.substring(0, 4)}...`);
         
         // Store the token in session (not globally!)
-        req.session.githubToken = tokenResponse.data.access_token;
+        req.session.githubToken = tokenData.access_token;
+        req.session.authMethod = USE_GITHUB_APP ? 'github-app' : 'oauth-app';
         
         // Force session save before redirect
         await new Promise((resolve, reject) => {

@@ -12,3 +12,4 @@ certs/root*
 *.tgz
 *.zip
 *.7z
+*.pem

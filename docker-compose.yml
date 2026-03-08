@@ -18,6 +18,7 @@ services:
       # Comment out this line if using USE_DOCKER_IN_DOCKER=true
       # - /var/run/docker.sock:/var/run/docker.sock
       - ./certs:/certs
+      - ./${GITHUB_APP_PRIVATE_KEY_FILE}:/app/${GITHUB_APP_PRIVATE_KEY_FILE}:ro
       # Uncomment below for persistent Docker data with DinD
       # - docker-data:/var/lib/docker
     healthcheck:
